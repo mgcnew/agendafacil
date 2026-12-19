@@ -55,6 +55,10 @@ const CAIXA: Record<string, string> = {
   titulo_vazio: "Escreva um título.",
   texto_vazio: "Escreva o texto.",
   nao_encontrado: "Esse item não existe mais — atualize a página.",
+  reward_invalid: "Essa recompensa não é desta cliente.",
+  reward_used: "Essa recompensa já foi usada.",
+  reward_expired: "Essa recompensa venceu.",
+  reward_service_missing: "O serviço grátis da recompensa não está neste atendimento.",
 };
 
 /**

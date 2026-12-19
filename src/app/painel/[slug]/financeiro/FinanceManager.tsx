@@ -48,7 +48,13 @@ import {
 import { FixedCostsPanel, type FixedCost, type ChairRental, type ActivePackageSummary } from "./FixedCostsPanel";
 import { Narrator } from "@/components/Narrator";
 import { PaymentPickerModal, PAY_META, PICKER_METHODS } from "@/components/PaymentPickerModal";
-import { chargeAppointment as chargeAppointmentRpc, addAppointmentService as addAppointmentServiceRpc } from "@/lib/checkout";
+import {
+  chargeAppointment as chargeAppointmentRpc,
+  addAppointmentService as addAppointmentServiceRpc,
+  valesDoAtendimento,
+  valesParaCobranca,
+  type ValeConquista,
+} from "@/lib/checkout";
 
 type Session = Tables<"cash_sessions">;
 type Tx = Tables<"cash_transactions">;
@@ -165,6 +171,16 @@ export function FinanceManager({
   const [checkoutProds, setCheckoutProds] = useState<{ product: ResaleProduct; qty: number }[]>([]);
   const [checkoutExtraServices, setCheckoutExtraServices] = useState<{ service: ServiceCatalogItem; qty: number }[]>([]);
   const [checkoutPayModal, setCheckoutPayModal] = useState(false);
+  // Vales de conquista da cliente em cobrança (guardados por atendimento:
+  // trocar de cliente não mostra o vale da anterior).
+  const [valesCheckout, setValesCheckout] = useState<{ appt: string; vales: ValeConquista[] } | null>(null);
+  const checkoutApptId = checkoutClient?.id ?? null;
+  useEffect(() => {
+    if (!checkoutApptId) return;
+    let vivo = true;
+    valesDoAtendimento(supabase, checkoutApptId).then((v) => { if (vivo) setValesCheckout({ appt: checkoutApptId, vales: v }); });
+    return () => { vivo = false; };
+  }, [checkoutApptId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [svcPickerOpen, setSvcPickerOpen] = useState(false);
   // ── Carrinho de produtos avulso (sem cliente) ──
   const [cartItems, setCartItems] = useState<{ product: ResaleProduct; qty: number }[]>([]);
@@ -291,8 +307,9 @@ export function FinanceManager({
     payment: string,
     discount: number,
     splits?: { method: string; amount: number }[],
+    rewardId?: string | null,
   ) {
-    await chargeAppointmentRpc(supabase, apptId, payment, discount, splits);
+    await chargeAppointmentRpc(supabase, apptId, payment, discount, splits, rewardId);
     router.refresh();
   }
 
@@ -787,14 +804,24 @@ export function FinanceManager({
             allowDiscount={canDiscount && checkoutProds.length === 0}
             maxDiscountPercent={maxDiscountPercent}
             allowSplit={checkoutProds.length === 0}
+            vales={
+              valesCheckout?.appt === checkoutClient.id
+                ? valesParaCobranca(
+                    valesCheckout.vales,
+                    // % vale sobre os serviços; produtos são vendidos à parte.
+                    Number(checkoutClient.total) + checkoutSvcTotal,
+                    checkoutExtraServices.map((i) => ({ service_id: i.service.id, price: Number(i.service.price) })),
+                  )
+                : []
+            }
             onClose={() => setCheckoutPayModal(false)}
-            onConfirm={async (pay, discount, splits) => {
+            onConfirm={async (pay, discount, splits, rewardId) => {
               for (const item of checkoutExtraServices) {
                 for (let i = 0; i < item.qty; i++) {
                   await addAppointmentService(checkoutClient.id, item.service.id);
                 }
               }
-              await chargeAppointment(checkoutClient.id, pay, discount, splits);
+              await chargeAppointment(checkoutClient.id, pay, discount, splits, rewardId);
               for (const item of checkoutProds) {
                 await sellProduct(item.product.id, item.qty, pay);
               }

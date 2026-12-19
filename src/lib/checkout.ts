@@ -30,11 +30,13 @@ export async function chargeAppointment(
   payment: string,
   discount: number,
   splits?: { method: string; amount: number }[],
+  rewardId?: string | null,
 ): Promise<ResultadoCobranca | null> {
   const params: Record<string, unknown> = {
     p_appointment: appointmentId,
     p_discount: discount || 0,
   };
+  if (rewardId) params.p_reward = rewardId;
   if (splits && splits.length > 1) {
     params.p_splits = splits;
   } else {
@@ -43,6 +45,71 @@ export async function chargeAppointment(
   const { data, error } = await supabase.rpc("finalize_appointment" as never, params as never);
   if (error) throw error;
   return data as ResultadoCobranca | null;
+}
+
+/** Vale de conquista da cliente, como o caixa recebe do banco. */
+export type ValeConquista = {
+  id: string;
+  title: string;
+  label: string;
+  type: "percent" | "amount" | "service";
+  value: number;
+  service_id: string | null;
+  service_name: string | null;
+  /** preço do serviço grátis neste atendimento (null = não está nele) */
+  service_price: number | null;
+  expires_at: string;
+};
+
+/** Vales que a cliente deste atendimento pode usar agora. Falha → lista vazia. */
+export async function valesDoAtendimento(
+  supabase: SupabaseClient,
+  appointmentId: string,
+): Promise<ValeConquista[]> {
+  const { data, error } = await supabase.rpc("appointment_rewards" as never, { p_appointment: appointmentId } as never);
+  if (error || !Array.isArray(data)) return [];
+  return data as ValeConquista[];
+}
+
+/**
+ * Quanto o vale desconta, para mostrar antes de cobrar. O banco recalcula
+ * na hora de finalizar (é o valor que vale). `extras` são serviços somados
+ * agora no caixa, que ainda não estão no atendimento. Null = o serviço
+ * grátis não está neste atendimento.
+ */
+export function descontoDoVale(
+  v: ValeConquista,
+  total: number,
+  extras: { service_id: string; price: number }[] = [],
+): number | null {
+  let d: number | null;
+  if (v.type === "percent") d = Math.round(total * Number(v.value)) / 100;
+  else if (v.type === "amount") d = Number(v.value);
+  else {
+    const noAtendimento = v.service_price != null ? Number(v.service_price) : null;
+    const extra = extras.filter((e) => e.service_id === v.service_id).map((e) => e.price);
+    const precos = [...(noAtendimento != null ? [noAtendimento] : []), ...extra];
+    d = precos.length ? Math.max(...precos) : null;
+  }
+  return d == null ? null : Math.min(d, total);
+}
+
+/** Os vales no formato do modal de cobrança (desconto já calculado). */
+export function valesParaCobranca(
+  vales: ValeConquista[],
+  total: number,
+  extras: { service_id: string; price: number }[] = [],
+) {
+  return vales.map((v) => {
+    const discount = descontoDoVale(v, total, extras);
+    return {
+      id: v.id,
+      title: v.title,
+      label: v.label,
+      discount,
+      motivo: discount == null ? `Coloque ${v.service_name ?? "o serviço"} no atendimento para usar.` : undefined,
+    };
+  });
 }
 
 /** Adiciona um serviço extra ao atendimento (soma no total_price; comissão é calculada normalmente ao finalizar). */

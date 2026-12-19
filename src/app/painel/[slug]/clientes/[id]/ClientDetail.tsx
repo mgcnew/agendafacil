@@ -269,7 +269,11 @@ export function ClientDetail({
           <p className="mb-4 text-sm text-muted-foreground">
             O que {firstName} já conquistou e o que falta. Ela vê o mesmo na página de agendamento, em &ldquo;Meus agendamentos&rdquo;. Bom assunto para puxar no WhatsApp quando ela estiver perto de um troféu.
           </p>
-          <ConquistasLista items={conquistas.items} vazio="Os selos aparecem depois do primeiro atendimento finalizado." />
+          <ConquistasLista
+            items={conquistas.items}
+            vales={conquistas.rewards}
+            valeDica="Aparece no caixa na hora de receber."
+            vazio="Os selos aparecem depois do primeiro atendimento finalizado." />
         </div>
       )}
     </div>

@@ -11,6 +11,7 @@ import {
   CircleNotch,
   CreditCard,
   DeviceMobile,
+  Gift,
   Money,
   X,
 } from "@phosphor-icons/react/dist/ssr";
@@ -25,6 +26,19 @@ export const PAY_META: Record<string, { label: string; icon: React.ElementType }
 
 export const PICKER_METHODS = ["dinheiro", "pix", "debito", "credito"] as const;
 
+/** Vale de conquista que a cliente pode usar nesta cobrança. */
+export type ValeOpcao = {
+  id: string;
+  /** "Toda a equipe" */
+  title: string;
+  /** "15% de desconto" */
+  label: string;
+  /** quanto desconta aqui; null = não se aplica (ex.: serviço grátis fora do atendimento) */
+  discount: number | null;
+  /** por que não se aplica */
+  motivo?: string;
+};
+
 /**
  * Modal de cobrança/venda usado tanto pelo Caixa quanto pela Agenda ao
  * finalizar um atendimento — mesmo componente nos dois lugares pra evitar
@@ -35,6 +49,7 @@ export function PaymentPickerModal({
   title, subtitle, total, confirmLabel, extra,
   allowDiscount = false, maxDiscountPercent = 0,
   allowSplit = false,
+  vales = [],
   onClose, onConfirm,
 }: {
   title: string;
@@ -45,8 +60,15 @@ export function PaymentPickerModal({
   allowDiscount?: boolean;
   maxDiscountPercent?: number;
   allowSplit?: boolean;
+  /** vales de conquista da cliente (só em cobrança de atendimento) */
+  vales?: ValeOpcao[];
   onClose: () => void;
-  onConfirm: (payment: string, discount: number, splits?: { method: string; amount: number }[]) => Promise<void>;
+  onConfirm: (
+    payment: string,
+    discount: number,
+    splits?: { method: string; amount: number }[],
+    rewardId?: string | null,
+  ) => Promise<void>;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -63,7 +85,13 @@ export function PaymentPickerModal({
     ? total * (parseFloat(discInput.replace(",", ".")) || 0) / 100
     : parseFloat(discInput.replace(",", ".")) || 0;
   const discount = showDiscount ? Math.min(Math.max(0, rawDisc), maxValue, total) : 0;
-  const net = total - discount;
+  // Vale de conquista: soma com o desconto manual, sem passar do total. O
+  // banco recalcula ao finalizar; aqui é só para a conta bater na tela.
+  const [valeId, setValeId] = useState<string | null>(null);
+  const vale = vales.find((v) => v.id === valeId && v.discount != null) ?? null;
+  const valeDesconto = vale ? Math.min(vale.discount ?? 0, total) : 0;
+  const descontoTotal = Math.min(discount + valeDesconto, total);
+  const net = total - descontoTotal;
   const receivedNum = parseFloat(received.replace(",", ".")) || 0;
   const troco = receivedNum - net;
 
@@ -87,7 +115,7 @@ export function PaymentPickerModal({
     setBusy(m);
     setErr(null);
     try {
-      await onConfirm(m, discount);
+      await onConfirm(m, discount, undefined, vale?.id ?? null);
     } catch (e) {
       setErr(mensagemRpc(e, "Não foi possível concluir. Tente novamente."));
       setBusy(null);
@@ -102,7 +130,7 @@ export function PaymentPickerModal({
     setBusy("split");
     setErr(null);
     try {
-      await onConfirm("split", discount, parsed);
+      await onConfirm("split", discount, parsed, vale?.id ?? null);
     } catch (e) {
       setErr(mensagemRpc(e, "Não foi possível concluir. Tente novamente."));
       setBusy(null);
@@ -155,10 +183,46 @@ export function PaymentPickerModal({
           </div>
         )}
 
+        {vales.length > 0 && (
+          <div className="mt-4 space-y-2">
+            <p className="text-sm font-medium flex items-center gap-1.5">
+              <Gift className="h-4 w-4 text-amber-500" aria-hidden /> Recompensa da cliente
+            </p>
+            {vales.map((v) => {
+              const ativo = valeId === v.id;
+              const usavel = v.discount != null;
+              return (
+                <button
+                  key={v.id}
+                  type="button"
+                  disabled={!usavel || !!busy}
+                  aria-pressed={ativo}
+                  onClick={() => setValeId(ativo ? null : v.id)}
+                  className={`w-full text-left rounded-[var(--radius)] border px-3 py-2 transition disabled:opacity-60 ${
+                    ativo ? "border-amber-400 bg-amber-50 dark:bg-amber-400/10" : "border-border hover:border-amber-300"
+                  }`}
+                >
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="text-sm">
+                      <b>{v.label}</b> <span className="text-muted-foreground">· {v.title}</span>
+                    </span>
+                    {usavel && (
+                      <span className="text-xs font-semibold shrink-0">
+                        {ativo ? `−${formatBRL(v.discount ?? 0)}` : "Usar"}
+                      </span>
+                    )}
+                  </span>
+                  {!usavel && v.motivo && <span className="block text-[11px] text-muted-foreground mt-0.5">{v.motivo}</span>}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         <div className="flex items-baseline justify-between rounded-[var(--radius)] bg-secondary border border-border px-4 py-3 mt-4">
           <span className="text-sm text-muted-foreground">Total</span>
           <span className="font-display text-2xl font-bold">
-            {discount > 0 && <span className="line-through text-muted-foreground text-base font-normal mr-2">{formatBRL(total)}</span>}
+            {descontoTotal > 0 && <span className="line-through text-muted-foreground text-base font-normal mr-2">{formatBRL(total)}</span>}
             {formatBRL(net)}
           </span>
         </div>

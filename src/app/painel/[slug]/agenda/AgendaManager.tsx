@@ -16,7 +16,10 @@ import {
   chargeAppointment as chargeAppointmentRpc,
   addAppointmentService as addAppointmentServiceRpc,
   receitaNaoEntrouNoCaixa,
+  valesDoAtendimento,
+  valesParaCobranca,
   type ResultadoCobranca,
+  type ValeConquista,
 } from "@/lib/checkout";
 import { AgendaSignalsBanner, waPhone, type TodaySignals, type LateClient } from "@/components/AgendaSignalsBanner";
 import { CreateAppointment } from "./CreateAppointment";
@@ -2306,6 +2309,14 @@ function FinalizeModal({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [svcQuery, setSvcQuery]     = useState("");
   const [payModalOpen, setPayModalOpen] = useState(false);
+  // Vales de conquista da cliente (recompensas).
+  const [vales, setVales] = useState<ValeConquista[]>([]);
+
+  useEffect(() => {
+    let vivo = true;
+    valesDoAtendimento(supabase, appt.id).then((v) => { if (vivo) setVales(v); });
+    return () => { vivo = false; };
+  }, [appt.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     supabase
@@ -2329,7 +2340,12 @@ function FinalizeModal({
 
   // Mesma função usada pelo Caixa — mesmo comportamento (desconto, split,
   // registro no caixa), pra fechar pela Agenda não divergir do Caixa.
-  async function confirmPayment(pay: string, discount: number, splits?: { method: string; amount: number }[]) {
+  async function confirmPayment(
+    pay: string,
+    discount: number,
+    splits?: { method: string; amount: number }[],
+    rewardId?: string | null,
+  ) {
     for (const item of extra) {
       for (let i = 0; i < item.qty; i++) {
         await addAppointmentServiceRpc(supabase, appt.id, item.service.id);
@@ -2337,7 +2353,7 @@ function FinalizeModal({
     }
     let data: ResultadoCobranca | null;
     try {
-      data = await chargeAppointmentRpc(supabase, appt.id, pay, discount, splits);
+      data = await chargeAppointmentRpc(supabase, appt.id, pay, discount, splits, rewardId);
     } catch (e) {
       const msg = (e as { message?: string })?.message ?? "";
       if (msg.includes("already_finalized")) {
@@ -2512,6 +2528,11 @@ function FinalizeModal({
             allowDiscount={canDiscount}
             maxDiscountPercent={maxDiscountPercent}
             allowSplit
+            vales={valesParaCobranca(
+              vales,
+              total,
+              extra.map((i) => ({ service_id: i.service.id, price: Number(i.service.price) })),
+            )}
             onClose={() => setPayModalOpen(false)}
             onConfirm={confirmPayment}
           />

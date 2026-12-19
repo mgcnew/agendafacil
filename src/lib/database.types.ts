@@ -2410,6 +2410,8 @@ export type Database = {
           allow_simultaneous: boolean
           achievements_enabled: boolean
           achievements_off: string[]
+          achievement_reward_days: number
+          achievement_rewards: Json
           cash_discount_enabled: boolean
           cash_max_discount_percent: number
           cep: string | null
@@ -2454,6 +2456,8 @@ export type Database = {
           allow_simultaneous?: boolean
           achievements_enabled?: boolean
           achievements_off?: string[]
+          achievement_reward_days?: number
+          achievement_rewards?: Json
           cash_discount_enabled?: boolean
           cash_max_discount_percent?: number
           cep?: string | null
@@ -2498,6 +2502,8 @@ export type Database = {
           allow_simultaneous?: boolean
           achievements_enabled?: boolean
           achievements_off?: string[]
+          achievement_reward_days?: number
+          achievement_rewards?: Json
           cash_discount_enabled?: boolean
           cash_max_discount_percent?: number
           cep?: string | null

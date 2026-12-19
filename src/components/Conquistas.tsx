@@ -6,6 +6,7 @@ import {
   Cake,
   Compass,
   Crown,
+  Gift,
   HandHeart,
   Heart,
   Medal,
@@ -31,12 +32,24 @@ export type Conquista = {
   /** quantos níveis já alcançou (0 = nenhum) */
   tier: number;
   earned: { tier: number; earned_at: string; seen: boolean }[];
+  /** o que vale ao chegar no nível máximo ("15% de desconto"), se o salão configurou */
+  reward?: string | null;
+};
+
+/** Vale ganho e ainda não usado. */
+export type Vale = {
+  id: string;
+  badge_key: string;
+  title: string;
+  label: string;
+  expires_at: string;
 };
 
 export type ConquistasResposta = {
   enabled: boolean;
   client?: boolean;
   items: Conquista[];
+  rewards?: Vale[];
 };
 
 export const ICONE_CONQUISTA: Record<string, PhosphorIcon> = {
@@ -156,6 +169,12 @@ export function ConquistaCard({ c, nova = false }: { c: Conquista; nova?: boolea
             {prox && <p className="mt-1 text-[11px] text-muted-foreground">{prox} para o próximo nível</p>}
           </div>
         ) : null}
+        {c.reward && !completo && (
+          <p className="mt-1 text-[11px] font-medium text-amber-700 dark:text-amber-400 flex items-center gap-1">
+            <Gift className="h-3 w-3" aria-hidden />
+            {c.tiers.length > 1 ? `No nível máximo: ${c.reward}` : `Vale ${c.reward}`}
+          </p>
+        )}
       </div>
     </m.div>
   );
@@ -167,12 +186,17 @@ export function ConquistaCard({ c, nova = false }: { c: Conquista; nova?: boolea
  */
 export function ConquistasLista({
   items,
+  vales = [],
   novas,
   vazio,
+  valeDica = "Avise no salão no próximo atendimento.",
 }: {
   items: Conquista[];
+  vales?: Vale[];
   novas?: Set<string>;
   vazio?: string;
+  /** o que dizer embaixo do vale (cliente: "avise no salão"; painel: "aparece no caixa") */
+  valeDica?: string;
 }) {
   if (items.length === 0) {
     return <p className="text-sm text-muted-foreground py-8 text-center">{vazio ?? "Nenhuma conquista por aqui ainda."}</p>;
@@ -183,6 +207,27 @@ export function ConquistasLista({
   const selos = items.filter((c) => c.kind === "badge");
   return (
     <div className="space-y-4">
+      {vales.length > 0 && (
+        <div className="space-y-2">
+          {vales.map((v) => (
+            <div
+              key={v.id}
+              className="rounded-[var(--radius)] border border-amber-400/60 bg-amber-50 dark:bg-amber-400/10 p-3 flex gap-3 items-center"
+            >
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-amber-400 text-amber-950" aria-hidden>
+                <Gift weight="fill" className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <p className="font-semibold text-sm">{v.label}</p>
+                <p className="text-xs text-muted-foreground">
+                  Recompensa de {v.title} · válida até {new Date(v.expires_at).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}.{" "}
+                  {valeDica}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
       <div className="flex gap-3 text-sm">
         <span className="flex items-center gap-1.5 rounded-full bg-muted px-3 py-1">
           <Medal className="h-4 w-4" aria-hidden />

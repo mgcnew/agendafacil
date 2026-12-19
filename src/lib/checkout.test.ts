@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { receitaNaoEntrouNoCaixa } from "./checkout";
+import { descontoDoVale, receitaNaoEntrouNoCaixa, valesParaCobranca, type ValeConquista } from "./checkout";
 
 /**
  * O `finalize_appointment` só lança a receita quando há caixa aberto E valor
@@ -35,5 +35,45 @@ describe("receitaNaoEntrouNoCaixa", () => {
     expect(
       receitaNaoEntrouNoCaixa({ cash_recorded: false, amount: "35.00" as unknown as number }),
     ).toBe(true);
+  });
+});
+
+const base: ValeConquista = {
+  id: "v1",
+  title: "Toda a equipe",
+  label: "",
+  type: "percent",
+  value: 15,
+  service_id: null,
+  service_name: null,
+  service_price: null,
+  expires_at: "2027-03-19T00:00:00Z",
+};
+
+describe("descontoDoVale", () => {
+  it("percentual sobre o total, arredondado em centavos (igual ao banco)", () => {
+    expect(descontoDoVale({ ...base, value: 15 }, 70)).toBe(10.5);
+    expect(descontoDoVale({ ...base, value: 10 }, 33.33)).toBe(3.33);
+  });
+
+  it("valor fixo não passa do total", () => {
+    expect(descontoDoVale({ ...base, type: "amount", value: 20 }, 50)).toBe(20);
+    expect(descontoDoVale({ ...base, type: "amount", value: 80 }, 50)).toBe(50);
+  });
+
+  it("serviço grátis usa o preço no atendimento", () => {
+    const v = { ...base, type: "service" as const, service_id: "s1", service_name: "Barba", service_price: 35 };
+    expect(descontoDoVale(v, 90)).toBe(35);
+  });
+
+  it("serviço grátis somado agora no caixa também vale", () => {
+    const v = { ...base, type: "service" as const, service_id: "s1", service_name: "Barba" };
+    expect(descontoDoVale(v, 90, [{ service_id: "s1", price: 30 }])).toBe(30);
+  });
+
+  it("serviço grátis fora do atendimento não se aplica", () => {
+    const v = { ...base, type: "service" as const, service_id: "s1", service_name: "Barba" };
+    expect(descontoDoVale(v, 90)).toBeNull();
+    expect(valesParaCobranca([v], 90)[0].motivo).toContain("Barba");
   });
 });

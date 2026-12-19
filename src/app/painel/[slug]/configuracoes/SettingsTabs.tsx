@@ -18,7 +18,13 @@ import { BiometricCard } from "@/components/auth/BiometricCard";
 import { SubscribePanel } from "../assinatura/SubscribePanel";
 import { WhatsAppPanel } from "./WhatsAppPanel";
 import { HomeServiceCard, type HomeServiceState } from "./HomeServiceCard";
-import { ConquistasCard, type ConquistasState } from "./ConquistasCard";
+import {
+  ConquistasCard,
+  erroRecompensas,
+  recompensasDoBanco,
+  recompensasParaBanco,
+  type ConquistasState,
+} from "./ConquistasCard";
 import { UpdatesPanel } from "./UpdatesPanel";
 import type { AccessStatus } from "@/lib/subscription";
 import {
@@ -1417,6 +1423,8 @@ function BookingPanel({
   const [conquistas, setConquistas] = useState<ConquistasState>({
     enabled: salon.achievements_enabled,
     off: salon.achievements_off ?? [],
+    rewards: recompensasDoBanco(salon.achievement_rewards),
+    rewardDays: String(salon.achievement_reward_days ?? 90),
   });
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -1435,6 +1443,12 @@ function BookingPanel({
   }
 
   async function save() {
+    const errConq = conquistas.enabled ? erroRecompensas(conquistas) : null;
+    if (errConq) {
+      setSaved(false);
+      setError(errConq);
+      return;
+    }
     setSaving(true);
     setSaved(false);
     setError(null);
@@ -1452,6 +1466,8 @@ function BookingPanel({
         home_terms: home.terms.trim() || null,
         achievements_enabled: conquistas.enabled,
         achievements_off: conquistas.off,
+        achievement_rewards: recompensasParaBanco(conquistas.rewards),
+        achievement_reward_days: Math.min(365, Math.max(7, Number(conquistas.rewardDays) || 90)),
       })
       .eq("id", salon.id);
     setSaving(false);
@@ -1509,7 +1525,7 @@ function BookingPanel({
 
       <HomeServiceCard value={home} onChange={setHome} canEdit={canEdit} slug={salon.slug} />
 
-      <ConquistasCard value={conquistas} onChange={setConquistas} canEdit={canEdit} />
+      <ConquistasCard value={conquistas} onChange={setConquistas} canEdit={canEdit} salonId={salon.id} />
 
       {canEdit && <SaveBar onSave={save} saving={saving} saved={saved} error={error} />}
     </div>

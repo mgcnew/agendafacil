@@ -2319,6 +2319,7 @@ function MineDrawer({
               )}
               <ConquistasLista
                 items={conquistas.items}
+                vales={conquistas.rewards}
                 novas={novas}
                 vazio="Seus selos aparecem aqui depois do primeiro atendimento."
               />
