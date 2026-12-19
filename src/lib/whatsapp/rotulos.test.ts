@@ -13,6 +13,7 @@ const KINDS: OutboxKind[] = [
   "winback_no_show",
   "winback_cancelled",
   "winback_inactive",
+  "reschedule_notice",
 ];
 
 describe("rotuloTipo", () => {

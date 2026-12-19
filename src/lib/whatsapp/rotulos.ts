@@ -23,7 +23,8 @@ export type OutboxKind =
   | "opt_in_ack"
   | "winback_no_show"
   | "winback_cancelled"
-  | "winback_inactive";
+  | "winback_inactive"
+  | "reschedule_notice";
 
 const TIPOS: Record<OutboxKind, string> = {
   booking_receipt: "Comprovante do agendamento",
@@ -39,6 +40,7 @@ const TIPOS: Record<OutboxKind, string> = {
   winback_no_show: "Recuperação: faltou",
   winback_cancelled: "Recuperação: cancelou",
   winback_inactive: "Recuperação: sumiu",
+  reschedule_notice: "Aviso de horário remarcado",
 };
 
 export function rotuloTipo(kind: string): string {
@@ -115,6 +117,13 @@ function motivoDescarte(reason: string | null | undefined): Situacao {
       tom: "neutro",
       texto: "Não saiu",
       detalhe: "O agendamento foi cancelado antes de a mensagem sair.",
+    };
+  }
+  if (r === "agendamento_remarcado") {
+    return {
+      tom: "neutro",
+      texto: "Não saiu",
+      detalhe: "O horário foi remarcado antes de a mensagem sair; vale o aviso do novo horário.",
     };
   }
   if (r === "agendamento_no_show") {

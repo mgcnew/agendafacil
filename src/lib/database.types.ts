@@ -3659,6 +3659,7 @@ export type Database = {
         Args: {
           p_date: string
           p_duration: number
+          p_ignore_appointment?: string
           p_member: string
           p_salon: string
         }

@@ -99,6 +99,9 @@ type Appt = {
   ends_at: string;
   total_price: number;
   services: string[];
+  service_mode?: string;
+  /** quantas vezes a cliente já remarcou (limite no banco: 2) */
+  reschedule_count?: number;
 };
 type ResaleProduct = { id: string; name: string; sale_price: number; unit: string; linked: boolean };
 
@@ -136,6 +139,10 @@ type WaitlistEntry = {
 type AnamnesisFlow = "invite" | "conditions" | "details" | "thanks" | null;
 
 const UPCOMING_STATUSES = new Set(["pending", "confirmed", "in_progress"]);
+// Mesmas regras de public_reschedule_appointment (o banco é quem decide; aqui
+// só esconde o botão de quem já não pode).
+const REMARCAR_ANTECEDENCIA_MS = 2 * 60 * 60 * 1000;
+const REMARCAR_LIMITE = 2;
 // se o cliente disser "mais tarde", só voltamos a convidar depois de um tempo
 const ANAMNESIS_COOLDOWN_DAYS = 14;
 
@@ -248,6 +255,9 @@ export function BookingApp({ salon }: { salon: Salon }) {
   const [cancelingWaitlistId, setCancelingWaitlistId] = useState<string | null>(null);
   const [cancelingId, setCancelingId] = useState<string | null>(null);
   const [cancelErr, setCancelErr] = useState<string | null>(null);
+  // Remarcação: o agendamento sendo remarcado e o recado de sucesso na gaveta.
+  const [remarcando, setRemarcando] = useState<Appt | null>(null);
+  const [remarcadoMsg, setRemarcadoMsg] = useState<string | null>(null);
   const [gallery, setGallery] = useState<GalleryPhoto[]>([]);
   const [showGallery, setShowGallery] = useState(false);
   const [galleryStart, setGalleryStart] = useState(0);
@@ -718,6 +728,30 @@ export function BookingApp({ salon }: { salon: Salon }) {
       return;
     }
     await loadMine();
+  }
+
+  // A gaveta fecha enquanto a cliente escolhe o novo horário (um modal por
+  // cima do outro confundia o "voltar" do celular) e reabre no fim.
+  function abrirRemarcar(a: Appt) {
+    setCancelErr(null);
+    setRemarcadoMsg(null);
+    setShowMine(false);
+    setRemarcando(a);
+  }
+
+  function fecharRemarcar() {
+    setRemarcando(null);
+    setShowMine(true);
+  }
+
+  async function remarcado(novoInicio: string) {
+    setRemarcando(null);
+    setRemarcadoMsg(
+      `Pronto! Seu horário agora é ${formatDateLong(novoInicio)} às ${formatHora(novoInicio)}.`,
+    );
+    await fetchMine();
+    setMineTab("next");
+    setShowMine(true);
   }
 
   function toggleService(id: string) {
@@ -1873,16 +1907,32 @@ export function BookingApp({ salon }: { salon: Salon }) {
             waitlist={waitlist}
             tab={mineTab}
             onTabChange={setMineTab}
-            onClose={() => { setShowMine(false); setCancelErr(null); }}
+            onClose={() => { setShowMine(false); setCancelErr(null); setRemarcadoMsg(null); }}
             onCancelWaitlist={cancelWaitlistEntry}
             cancelingWaitlistId={cancelingWaitlistId}
             onCancelAppt={cancelAppt}
+            onRescheduleAppt={abrirRemarcar}
+            okMsg={remarcadoMsg}
             cancelingId={cancelingId}
             cancelErr={cancelErr}
             mineErr={mineErr}
             dicaAparelho={!userId}
             vagasEspera={vagasEspera}
             onAgendarVaga={agendarVaga}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Modal: remarcar um agendamento */}
+      <AnimatePresence>
+        {remarcando && (
+          <RescheduleModal
+            key="remarcar"
+            appt={remarcando}
+            salonId={salon.id}
+            deviceKey={userId ? null : deviceToken(salon.slug, false)}
+            onClose={fecharRemarcar}
+            onDone={remarcado}
           />
         )}
       </AnimatePresence>
@@ -2096,6 +2146,8 @@ function MineDrawer({
   onCancelWaitlist,
   cancelingWaitlistId,
   onCancelAppt,
+  onRescheduleAppt,
+  okMsg,
   cancelingId,
   cancelErr,
   mineErr,
@@ -2111,6 +2163,9 @@ function MineDrawer({
   onCancelWaitlist: (id: string) => void;
   cancelingWaitlistId: string | null;
   onCancelAppt: (a: Appt) => void;
+  onRescheduleAppt: (a: Appt) => void;
+  /** recado de sucesso (ex.: depois de remarcar) */
+  okMsg: string | null;
   cancelingId: string | null;
   cancelErr: string | null;
   mineErr: boolean;
@@ -2167,6 +2222,12 @@ function MineDrawer({
             </button>
           ))}
         </div>
+        {okMsg && (
+          <div role="status" className="mb-3 rounded-[var(--radius)] border border-emerald-600/30 bg-emerald-600/10 text-emerald-800 p-3 text-sm flex items-start gap-2">
+            <CheckCircle className="h-4 w-4 mt-0.5 shrink-0" />
+            <span>{okMsg}</span>
+          </div>
+        )}
         {cancelErr && (
           <div role="alert" className="mb-3 rounded-[var(--radius)] border border-red-300 bg-red-50 text-red-700 p-3 text-sm">
             {cancelErr}
@@ -2239,6 +2300,11 @@ function MineDrawer({
               const cancellable =
                 (a.status === "pending" || a.status === "confirmed") &&
                 new Date(a.starts_at).getTime() > agora;
+              // Domicílio tem deslocamento combinado: muda pelo salão.
+              const remarcavelAqui =
+                cancellable && a.service_mode !== "home" &&
+                new Date(a.starts_at).getTime() - agora > REMARCAR_ANTECEDENCIA_MS;
+              const limiteRemarcar = (a.reschedule_count ?? 0) >= REMARCAR_LIMITE;
               return (
                 <div key={a.id} className="rounded-[var(--radius)] border border-border p-4">
                   <div className="flex justify-between items-start">
@@ -2254,14 +2320,31 @@ function MineDrawer({
                   <p className="text-sm mt-1">{a.services.join(", ")}</p>
                   <p className="text-sm font-semibold text-primary mt-1">{formatBRL(Number(a.total_price))}</p>
                   {cancellable && (
-                    <button
-                      onClick={() => onCancelAppt(a)}
-                      disabled={cancelingId === a.id}
-                      className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-red-600 hover:text-red-700 disabled:opacity-50 transition"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                      {cancelingId === a.id ? "Cancelando…" : "Cancelar agendamento"}
-                    </button>
+                    <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
+                      {remarcavelAqui && !limiteRemarcar && (
+                        <button
+                          onClick={() => onRescheduleAppt(a)}
+                          disabled={cancelingId === a.id}
+                          className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline disabled:opacity-50 transition"
+                        >
+                          <ClockCounterClockwise className="h-3.5 w-3.5" />
+                          Remarcar
+                        </button>
+                      )}
+                      <button
+                        onClick={() => onCancelAppt(a)}
+                        disabled={cancelingId === a.id}
+                        className="inline-flex items-center gap-1.5 text-xs font-medium text-red-600 hover:text-red-700 disabled:opacity-50 transition"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                        {cancelingId === a.id ? "Cancelando…" : "Cancelar agendamento"}
+                      </button>
+                      {remarcavelAqui && limiteRemarcar && (
+                        <p className="basis-full text-xs text-muted-foreground">
+                          Você já remarcou este horário {REMARCAR_LIMITE} vezes. Para mudar de novo, fale com o salão.
+                        </p>
+                      )}
+                    </div>
                   )}
                 </div>
               );
@@ -2277,6 +2360,209 @@ function MineDrawer({
             )}
           </div>
         )}
+      </Card>
+    </MotionModal>
+  );
+}
+
+/**
+ * Remarcar: o mesmo agendamento (serviços, profissional, preço) num outro
+ * horário. Os horários vêm de get_availability ignorando o próprio
+ * agendamento — sem isso, trocar 14:00 por 14:30 aparecia como "ocupado".
+ */
+const REMARCAR_ERROS: Record<string, string> = {
+  slot_taken: "Esse horário acabou de ser ocupado. Escolha outro.",
+  client_busy: "Você já tem outro horário marcado nesse momento.",
+  too_late: "Faltam menos de 2 horas para o seu horário. Para remarcar, fale com o salão.",
+  limit_reached: "Você já remarcou este horário 2 vezes. Para mudar de novo, fale com o salão.",
+  home_ask_salon: "Atendimento em domicílio é remarcado pelo salão. Fale com eles.",
+  not_reschedulable: "Este agendamento não pode mais ser remarcado.",
+  forbidden: "Não encontramos este agendamento neste aparelho.",
+};
+
+function RescheduleModal({
+  appt,
+  salonId,
+  deviceKey,
+  onClose,
+  onDone,
+}: {
+  appt: Appt;
+  salonId: string;
+  /** chave do aparelho (cliente sem conta); null com conta logada */
+  deviceKey: string | null;
+  onClose: () => void;
+  onDone: (novoInicio: string) => void;
+}) {
+  const supabase = useMemo(() => createClient(), []);
+  const duracao = Math.max(
+    15,
+    Math.round((new Date(appt.ends_at).getTime() - new Date(appt.starts_at).getTime()) / 60000),
+  );
+  const atualMs = new Date(appt.starts_at).getTime();
+  const [date, setDate] = useState(() => todayLocal());
+  // `versao` força reler o dia (ex.: o horário escolhido acabou de ser tomado).
+  const [versao, setVersao] = useState(0);
+  const chave = `${date}|${versao}`;
+  // Resposta, escolha e erro valem para uma `chave`: trocar de dia volta a
+  // "carregando", solta o horário e limpa o erro sem setState no efeito.
+  const [resposta, setResposta] = useState<{ chave: string; slots: string[]; falhou: boolean } | null>(null);
+  const [escolha, setEscolha] = useState<{ chave: string; iso: string } | null>(null);
+  const [erro, setErro] = useState<{ chave: string; msg: string } | null>(null);
+  const loading = resposta?.chave !== chave;
+  const slots = loading ? [] : resposta.slots;
+  const slot = escolha?.chave === chave ? escolha.iso : null;
+  const setSlot = (iso: string) => setEscolha({ chave, iso });
+  const err = erro?.chave === chave
+    ? erro.msg
+    : !loading && resposta.falhou ? "Não conseguimos carregar os horários. Tente de novo." : null;
+  const [vagas, setVagas] = useState<Record<string, number>>({});
+  const [saving, setSaving] = useState(false);
+  const [showCal, setShowCal] = useState(false);
+
+  const fetchDay = useCallback(
+    async (d: string): Promise<string[]> => {
+      const { data, error } = await supabase.rpc("get_availability", {
+        p_salon: salonId,
+        p_member: appt.member_id,
+        p_date: d,
+        p_duration: duracao,
+        p_ignore_appointment: appt.id,
+      } as never);
+      if (error) throw error;
+      // O horário atual não é "outro horário".
+      return ((data as string[]) ?? []).filter((s) => new Date(s).getTime() !== atualMs);
+    },
+    [supabase, salonId, appt.member_id, appt.id, duracao, atualMs],
+  );
+
+  // Faixa de 7 dias: quais têm vaga.
+  useEffect(() => {
+    let vivo = true;
+    const dias = proximosDias(todayLocal(), 7);
+    Promise.all(dias.map((d) => fetchDay(d).then((s) => [d, s.length] as const).catch(() => null))).then((rs) => {
+      if (!vivo) return;
+      const m: Record<string, number> = {};
+      for (const r of rs) if (r) m[r[0]] = r[1];
+      setVagas(m);
+    });
+    return () => { vivo = false; };
+  }, [fetchDay]);
+
+  // Horários do dia escolhido (troca rápida de dia: `vivo` descarta a resposta velha).
+  useEffect(() => {
+    let vivo = true;
+    const pedido = `${date}|${versao}`;
+    fetchDay(date)
+      .then((s) => { if (vivo) setResposta({ chave: pedido, slots: s, falhou: false }); })
+      .catch(() => { if (vivo) setResposta({ chave: pedido, slots: [], falhou: true }); });
+    return () => { vivo = false; };
+  }, [date, versao, fetchDay]);
+
+  async function confirmar() {
+    if (!slot) return;
+    setSaving(true);
+    setErro(null);
+    const { error } = await supabase.rpc("public_reschedule_appointment" as never, {
+      p_appointment: appt.id,
+      p_new_starts_at: slot,
+      p_phone: deviceKey,
+    } as never);
+    setSaving(false);
+    if (error) {
+      const motivo = Object.keys(REMARCAR_ERROS).find((k) => error.message?.includes(k));
+      const msg = motivo ? REMARCAR_ERROS[motivo] : "Não foi possível remarcar. Tente de novo.";
+      if (motivo === "slot_taken") {
+        // Horário tomado: relê o dia para ele sumir da grade; o recado
+        // acompanha a nova leitura.
+        const proxima = `${date}|${versao + 1}`;
+        setVersao((v) => v + 1);
+        setErro({ chave: proxima, msg });
+      } else {
+        setErro({ chave, msg });
+      }
+      return;
+    }
+    onDone(slot);
+  }
+
+  return (
+    <MotionModal onClose={saving ? undefined : onClose}>
+      <Card className="w-full sm:max-w-md mx-auto max-h-[90vh] overflow-auto p-6 rounded-b-none sm:rounded-[var(--radius)]">
+        <div className="flex items-center justify-between mb-1">
+          <h3 className="font-display text-lg font-bold">Remarcar horário</h3>
+          <Button variant="ghost" size="sm" onClick={onClose} disabled={saving}>Fechar</Button>
+        </div>
+        <p className="text-sm text-muted-foreground mb-4">
+          {appt.services.join(", ")} · {appt.member_name}
+        </p>
+
+        <div className="rounded-[var(--radius)] bg-muted px-3 py-2.5 text-sm mb-4">
+          <span className="text-muted-foreground">Horário atual: </span>
+          <span className="font-medium first-letter:uppercase">
+            {formatDateLong(appt.starts_at)} às {formatHora(appt.starts_at)}
+          </span>
+        </div>
+
+        {showCal ? (
+          <div className="space-y-2">
+            <Calendar
+              value={date}
+              onChange={(d) => { setDate(d); setShowCal(false); }}
+              min={todayLocal()}
+            />
+            <button type="button" onClick={() => setShowCal(false)} className="text-primary text-sm font-medium hover:underline">
+              ← Voltar
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <DateRuler value={date} onChange={setDate} vagas={vagas} />
+            <button type="button" onClick={() => setShowCal(true)} className="text-primary text-sm font-medium hover:underline">
+              Ver mais datas →
+            </button>
+          </div>
+        )}
+
+        <div className="mt-4 min-h-[120px]">
+          {loading ? (
+            <div className="flex justify-center py-8 text-muted-foreground">
+              <CircleNotch className="h-5 w-5 animate-spin" />
+            </div>
+          ) : slots.length === 0 ? (
+            <p className="text-sm text-muted-foreground py-8 text-center">
+              Sem horários livres com {appt.member_name.split(" ")[0]} nesse dia. Tente outro.
+            </p>
+          ) : (
+            <SlotGrid key={date} slots={slots} selected={slot} onSelect={setSlot} />
+          )}
+        </div>
+
+        {err && (
+          <div role="alert" className="mt-3 rounded-[var(--radius)] border border-red-300 bg-red-50 text-red-700 p-3 text-sm">
+            {err}
+          </div>
+        )}
+
+        <div className="mt-4 sticky bottom-0 bg-card pt-2">
+          {slot && (
+            <p className="text-sm text-center mb-2">
+              <span className="text-muted-foreground line-through">
+                {new Date(appt.starts_at)
+                  .toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", timeZone: "America/Sao_Paulo" })
+                  .replace(".", "")}{" "}
+                {formatHora(appt.starts_at)}
+              </span>
+              {" → "}
+              <span className="font-semibold first-letter:uppercase">
+                {formatDateLong(slot)} às {formatHora(slot)}
+              </span>
+            </p>
+          )}
+          <Button className="w-full" disabled={!slot || saving} onClick={confirmar}>
+            {saving ? "Remarcando…" : slot ? "Confirmar novo horário" : "Escolha um horário"}
+          </Button>
+        </div>
       </Card>
     </MotionModal>
   );

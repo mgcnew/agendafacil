@@ -8,6 +8,7 @@ import {
   CalendarPlus,
   CalendarX,
   Clock,
+  ClockCounterClockwise,
   Trash,
   WhatsappLogo,
 } from "@phosphor-icons/react/dist/ssr";
@@ -152,10 +153,13 @@ export function NotificationBell({ salonId, initialItems }: { salonId: string; i
                 const whatsapp =
                   n.type === "whatsapp_opt_out" || n.type === "whatsapp_opt_in";
                 const confirmed = n.type === "appointment_confirmed";
+                const rescheduled = n.type === "appointment_rescheduled";
                 const Icon = cancelled
                   ? CalendarX
                   : reminder
                   ? Clock
+                  : rescheduled
+                  ? ClockCounterClockwise
                   : whatsapp
                   ? WhatsappLogo
                   : confirmed

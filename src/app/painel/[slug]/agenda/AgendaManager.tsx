@@ -23,6 +23,7 @@ import { CreateAppointment } from "./CreateAppointment";
 import { WaitlistModal, type WaitlistPrefill } from "./WaitlistModal";
 import { PALETTE, ProAvatar } from "./ProAvatar";
 import { HomeVisitCard, type HomeVisitConfig } from "./HomeVisitCard";
+import { RescheduleAppointment } from "./RescheduleAppointment";
 import { DAY_SHORT, MONTH_NAMES, parse, toStr, type Client, type HomeConfig, type Pro, type Service } from "./shared";
 import {
   ArrowSquareOut,
@@ -33,6 +34,7 @@ import {
   ChatCircle,
   CircleNotch,
   Clock,
+  ClockCounterClockwise,
   Heart,
   House,
   Lock,
@@ -457,13 +459,15 @@ function ApptCard({ a, color, compact = false, narrow = false, onOpen }: {
 
 // ── Appointment detail modal ───────────────────────────────────
 function ApptDetailModal({
-  appt, color, salonId, slug, onClose, onStatusChange, onFinalize,
+  appt, color, salonId, slug, onClose, onStatusChange, onFinalize, onReschedule,
   homeVisit, canManage, onTravelSaved,
 }: {
   appt: Appt; color: string; salonId: string; slug: string;
   onClose: () => void;
   onStatusChange: (s: Status) => void;
   onFinalize: () => void;
+  /** Ausente quando quem vê não pode remarcar este horário. */
+  onReschedule?: () => void;
   homeVisit?: HomeVisitConfig;
   canManage?: boolean;
   onTravelSaved: (r: { km: number; taxa: number; minutos: number | null; aguardando: boolean }) => void;
@@ -702,6 +706,11 @@ function ApptDetailModal({
                 {appt.clients?.phone && (
                   <Button variant="outline" onClick={remindWhatsApp} className="w-full">
                     <ChatCircle className="h-4 w-4" /> Lembrar pelo WhatsApp
+                  </Button>
+                )}
+                {onReschedule && (appt.status === "pending" || appt.status === "confirmed") && (
+                  <Button variant="outline" onClick={onReschedule} className="w-full">
+                    <ClockCounterClockwise className="h-4 w-4" /> Remarcar
                   </Button>
                 )}
                 <Button onClick={onFinalize} className="w-full">
@@ -1450,6 +1459,7 @@ export function AgendaManager({
   const [createClientId, setCreateClientId] = useState<string | undefined>(undefined);
   const [detailAppt, setDetailAppt] = useState<Appt | null>(null);
   const [finalizing, setFinalizing] = useState<Appt | null>(null);
+  const [rescheduling, setRescheduling] = useState<Appt | null>(null);
   const [waitlist, setWaitlist]     = useState<WaitlistEntry[]>([]);
   const esperaRef = useRef<HTMLDivElement>(null);
   const [removingWaitlistId, setRemovingWaitlistId] = useState<string | null>(null);
@@ -2145,6 +2155,11 @@ export function AgendaManager({
             onClose={() => setDetailAppt(null)}
             onStatusChange={s => onStatusChange(detailAppt, s)}
             onFinalize={() => { setDetailAppt(null); setFinalizing(detailAppt); }}
+            onReschedule={
+              canManageAppointments || detailAppt.member_id === myMemberId
+                ? () => { setDetailAppt(null); setRescheduling(detailAppt); }
+                : undefined
+            }
             homeVisit={homeVisit}
             canManage={canManageAppointments}
             onTravelSaved={({ km, taxa, minutos, aguardando }) => {
@@ -2226,6 +2241,30 @@ export function AgendaManager({
             myMemberId={myMemberId}
             onClose={() => setBlocking(false)}
             onCreated={() => { setBlocking(false); load(); }}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* ── Remarcar ──────────────────────────────────────── */}
+      <AnimatePresence>
+        {rescheduling && (
+          <RescheduleAppointment
+            key="remarcar"
+            appt={rescheduling}
+            salonId={salonId}
+            pros={pros}
+            canChangePro={canManageAppointments}
+            onClose={() => { const a = rescheduling; setRescheduling(null); setDetailAppt(a); }}
+            onDone={(r) => {
+              const id = rescheduling.id;
+              setAppts(list => list.map(x => x.id === id
+                ? { ...x, starts_at: r.starts_at, ends_at: r.ends_at, member_id: r.member_id, status: r.status as Status }
+                : x));
+              setRescheduling(null);
+              // Profissional nova, bloqueios de deslocamento que andaram junto:
+              // a grade relê do banco.
+              load();
+            }}
           />
         )}
       </AnimatePresence>
