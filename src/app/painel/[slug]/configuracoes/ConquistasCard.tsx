@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { Card, Input, Select } from "@/components/ui";
 import { Switch } from "@/components/Switch";
 import { Gift, Trophy } from "@phosphor-icons/react/dist/ssr";
-import { DESAFIOS, ICONE_CONQUISTA } from "@/components/Conquistas";
+import NextImage from "next/image";
+import { DESAFIOS, ICONE_CONQUISTA, arteConquista } from "@/components/Conquistas";
 import { createClient } from "@/lib/supabase/client";
 import type { Json } from "@/lib/database.types";
 
@@ -141,6 +142,7 @@ export function ConquistasCard({
           <div className="mt-5 space-y-4">
             {DESAFIOS.map((d) => {
               const Icone = ICONE_CONQUISTA[d.key];
+              const arte = arteConquista(d.key);
               const on = !value.off.includes(d.key);
               const rec = value.rewards[d.key];
               const trofeu = d.key.startsWith("trofeu_");
@@ -155,7 +157,12 @@ export function ConquistasCard({
                   />
                   <div className="min-w-0 flex-1">
                     <p className={`text-sm font-medium flex items-center gap-1.5 ${on ? "" : "text-muted-foreground"}`}>
-                      {Icone && <Icone className="h-4 w-4" aria-hidden />} {d.title}
+                      {arte ? (
+                        <NextImage src={arte} alt="" width={24} height={24} className={`h-6 w-6 ${on ? "" : "grayscale opacity-50"}`} />
+                      ) : (
+                        Icone && <Icone className="h-4 w-4" aria-hidden />
+                      )}{" "}
+                      {d.title}
                     </p>
                     <p className="text-xs text-muted-foreground">{d.hint}</p>
                     {on && (

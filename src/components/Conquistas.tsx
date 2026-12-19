@@ -1,5 +1,6 @@
 "use client";
 
+import NextImage from "next/image";
 import { m } from "framer-motion";
 import type { Icon as PhosphorIcon } from "@phosphor-icons/react";
 import {
@@ -65,6 +66,16 @@ export const ICONE_CONQUISTA: Record<string, PhosphorIcon> = {
   trofeu_equipe: Trophy,
 };
 
+/**
+ * Arte de cada selo (gerada no Dreamina, 256px, fundo transparente). O ícone
+ * Phosphor acima fica de reserva para uma chave nova ainda sem arte.
+ */
+const ARTE = new Set([
+  "visitas", "ritmo", "servicos", "equipe", "pontual", "aniversario", "casa",
+  "trofeu_casa", "trofeu_completa", "trofeu_equipe",
+]);
+export const arteConquista = (key: string) => (ARTE.has(key) ? `/conquistas/${key}.webp` : null);
+
 /** Os desafios que o salão pode ligar/desligar (mesma ordem da tela). */
 export const DESAFIOS: { key: string; title: string; hint: string }[] = [
   { key: "visitas", title: "Presença", hint: "1, 5, 10, 25 e 50 atendimentos" },
@@ -81,14 +92,13 @@ export const DESAFIOS: { key: string; title: string; hint: string }[] = [
 
 const NIVEL = ["", "Bronze", "Prata", "Ouro", "Diamante", "Lenda"];
 
-/** Cor do selo pelo nível alcançado, relativo ao total de níveis. */
+/** Nível do selo em cor (anel em volta da arte): bronze, prata, ouro. */
 function corNivel(c: Conquista): string {
-  if (c.tier === 0) return "bg-muted text-muted-foreground/50";
-  if (c.kind === "trophy") return "bg-amber-400 text-amber-950";
+  if (c.tier === 0 || c.kind === "trophy") return "";
   const r = c.tier / c.tiers.length;
-  if (c.tiers.length === 1 || r >= 1) return "bg-amber-400 text-amber-950";
-  if (r >= 0.5) return "bg-slate-300 text-slate-800";
-  return "bg-orange-300 text-orange-950";
+  if (c.tiers.length === 1 || r >= 1) return "ring-2 ring-amber-400";
+  if (r >= 0.5) return "ring-2 ring-slate-300";
+  return "ring-2 ring-orange-400";
 }
 
 function nomeNivel(c: Conquista): string | null {
@@ -115,6 +125,7 @@ function proximo(c: Conquista): string | null {
 
 export function ConquistaCard({ c, nova = false }: { c: Conquista; nova?: boolean }) {
   const Icone = ICONE_CONQUISTA[c.key] ?? Medal;
+  const arte = arteConquista(c.key);
   const ganhou = c.tier > 0;
   const nivel = nomeNivel(c);
   const prox = proximo(c);
@@ -136,12 +147,23 @@ export function ConquistaCard({ c, nova = false }: { c: Conquista; nova?: boolea
       <m.span
         animate={nova ? { rotate: [0, -12, 12, -6, 0] } : undefined}
         transition={{ duration: 0.9, delay: 0.25 }}
-        className={`grid h-12 w-12 shrink-0 place-items-center rounded-full ${corNivel(c)} ${
-          c.kind === "trophy" && ganhou ? "ring-2 ring-amber-300 ring-offset-2 ring-offset-card" : ""
-        }`}
+        className={`grid h-14 w-14 shrink-0 place-items-center rounded-full ${corNivel(c)}`}
         aria-hidden
       >
-        <Icone weight={ganhou ? "fill" : "regular"} className="h-6 w-6" />
+        {arte ? (
+          // Ainda não conquistado: a arte em cinza, para dar vontade de colorir.
+          <NextImage
+            src={arte}
+            alt=""
+            width={56}
+            height={56}
+            className={`h-14 w-14 object-contain ${ganhou ? "" : "grayscale opacity-35"}`}
+          />
+        ) : (
+          <span className={`grid h-12 w-12 place-items-center rounded-full ${ganhou ? "bg-amber-400 text-amber-950" : "bg-muted text-muted-foreground/50"}`}>
+            <Icone weight={ganhou ? "fill" : "regular"} className="h-6 w-6" />
+          </span>
+        )}
       </m.span>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5 flex-wrap">
