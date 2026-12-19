@@ -18,6 +18,7 @@ import { BiometricCard } from "@/components/auth/BiometricCard";
 import { SubscribePanel } from "../assinatura/SubscribePanel";
 import { WhatsAppPanel } from "./WhatsAppPanel";
 import { HomeServiceCard, type HomeServiceState } from "./HomeServiceCard";
+import { ConquistasCard, type ConquistasState } from "./ConquistasCard";
 import { UpdatesPanel } from "./UpdatesPanel";
 import type { AccessStatus } from "@/lib/subscription";
 import {
@@ -1413,6 +1414,10 @@ function BookingPanel({
     maxKm: salon.home_max_km == null ? "" : String(salon.home_max_km),
     terms: salon.home_terms ?? "",
   });
+  const [conquistas, setConquistas] = useState<ConquistasState>({
+    enabled: salon.achievements_enabled,
+    off: salon.achievements_off ?? [],
+  });
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1445,6 +1450,8 @@ function BookingPanel({
         // check do banco recusa 0.
         home_max_km: numero(home.maxKm),
         home_terms: home.terms.trim() || null,
+        achievements_enabled: conquistas.enabled,
+        achievements_off: conquistas.off,
       })
       .eq("id", salon.id);
     setSaving(false);
@@ -1501,6 +1508,8 @@ function BookingPanel({
       </div>
 
       <HomeServiceCard value={home} onChange={setHome} canEdit={canEdit} slug={salon.slug} />
+
+      <ConquistasCard value={conquistas} onChange={setConquistas} canEdit={canEdit} />
 
       {canEdit && <SaveBar onSave={save} saving={saving} saved={saved} error={error} />}
     </div>

@@ -2408,6 +2408,8 @@ export type Database = {
           address_visibility: string
           agenda_color_mode: string
           allow_simultaneous: boolean
+          achievements_enabled: boolean
+          achievements_off: string[]
           cash_discount_enabled: boolean
           cash_max_discount_percent: number
           cep: string | null
@@ -2450,6 +2452,8 @@ export type Database = {
           address_visibility?: string
           agenda_color_mode?: string
           allow_simultaneous?: boolean
+          achievements_enabled?: boolean
+          achievements_off?: string[]
           cash_discount_enabled?: boolean
           cash_max_discount_percent?: number
           cep?: string | null
@@ -2492,6 +2496,8 @@ export type Database = {
           address_visibility?: string
           agenda_color_mode?: string
           allow_simultaneous?: boolean
+          achievements_enabled?: boolean
+          achievements_off?: string[]
           cash_discount_enabled?: boolean
           cash_max_discount_percent?: number
           cep?: string | null

@@ -12,6 +12,7 @@ import { HomeAddressForm, ENDERECO_VAZIO, enderecoCompleto, type Endereco } from
 import { homeServiceFee, regraTarifa } from "@/lib/homeService";
 import { maskBrPhone, toStoredPhone } from "@/lib/whatsapp/phone";
 import { Calendar } from "@/components/Calendar";
+import { ConquistasLista, conquistasNovas, type ConquistasResposta } from "@/components/Conquistas";
 import { TimeSlots } from "@/components/TimeSlots";
 import { formatBRL, formatServicePrice, formatDuration, formatDateLong } from "@/lib/utils";
 import type { Json } from "@/lib/database.types";
@@ -128,7 +129,7 @@ const SLUG_STEP: Record<string, Step> = Object.fromEntries(
 type Draft = { selected: string[]; proId: string | null; anyPro: boolean; date: string; modo: "salon" | "home" };
 const draftKey = (slug: string) => `zl_booking_${slug}`;
 type GalleryPhoto = { id: string; url: string; caption: string | null };
-type MineTab = "next" | "history" | "waitlist";
+type MineTab = "next" | "history" | "waitlist" | "selos";
 type WaitlistEntry = {
   id: string;
   preferred_date: string;
@@ -241,6 +242,8 @@ export function BookingApp({ salon }: { salon: Salon }) {
   const [showMine, setShowMine] = useState(false);
   const [mineTab, setMineTab] = useState<MineTab>("next");
   const [mine, setMine] = useState<Appt[]>([]);
+  // Selos e troféus da cliente (null = salão desligou ou ainda não carregou).
+  const [conquistas, setConquistas] = useState<ConquistasResposta | null>(null);
   // Falha ao carregar não pode virar "nenhum agendamento": a pessoa achava
   // que o horário tinha sumido.
   const [mineErr, setMineErr] = useState(false);
@@ -560,11 +563,14 @@ export function BookingApp({ salon }: { salon: Salon }) {
     // `p_phone` leva a chave do aparelho (nome antigo do parâmetro no banco).
     const ph = userId ? null : deviceToken(salon.slug, false);
     if (!userId && !ph) return;
-    const [ap, wl] = await Promise.all([
+    const [ap, wl, cq] = await Promise.all([
       supabase.rpc("public_my_appointments" as never, { p_salon: salon.id, p_phone: ph } as never),
       supabase.rpc("public_my_waitlist" as never, { p_salon: salon.id, p_phone: ph } as never),
+      supabase.rpc("public_my_achievements" as never, { p_salon: salon.id, p_phone: ph } as never),
     ]);
     setMineErr(!!(ap.error || wl.error));
+    // Conquista é enfeite: se falhar, a aba só não aparece.
+    if (!cq.error) setConquistas((cq.data as unknown as ConquistasResposta) ?? null);
     if (!ap.error) setMine((ap.data as unknown as Appt[]) ?? []);
     if (!wl.error) setWaitlist((wl.data as unknown as WaitlistEntry[]) ?? []);
   }, [supabase, salon.id, salon.slug, userId]);
@@ -692,6 +698,26 @@ export function BookingApp({ salon }: { salon: Salon }) {
     setMineTab("next");
     setShowMine(true);
   }
+
+  // Selo novo: o ícone abre direto na aba de conquistas.
+  const temSeloNovo =
+    !!conquistas?.enabled && !!conquistas.client && conquistasNovas(conquistas.items).size > 0;
+  async function abrirSelos() {
+    await fetchMine();
+    setMineTab("selos");
+    setShowMine(true);
+  }
+
+  // A cliente viu as conquistas novas: grava no banco e tira o aviso daqui.
+  // O destaque continua enquanto a gaveta estiver aberta (a gaveta guarda
+  // quais eram novas).
+  const marcarSelosVistos = useCallback(() => {
+    const ph = userId ? null : deviceToken(salon.slug, false);
+    setConquistas((c) =>
+      c && { ...c, items: c.items.map((i) => ({ ...i, earned: i.earned.map((e) => ({ ...e, seen: true })) })) },
+    );
+    supabase.rpc("public_achievements_seen" as never, { p_salon: salon.id, p_phone: ph } as never).then(() => {});
+  }, [supabase, salon.id, salon.slug, userId]);
 
   // Com vaga aberta na espera, o ícone já abre direto nessa aba.
   async function abrirEspera() {
@@ -1168,14 +1194,22 @@ export function BookingApp({ salon }: { salon: Salon }) {
                 chave do aparelho, os agendamentos antigos não aparecem aqui. */}
             {(userId || savedPhone || temChave) && (
               <button
-                onClick={() => (Object.keys(vagasEspera).length > 0 ? abrirEspera() : loadMine())}
-                aria-label={Object.keys(vagasEspera).length > 0 ? "Meus agendamentos, abriu vaga na sua lista de espera" : "Meus agendamentos"}
+                onClick={() => (Object.keys(vagasEspera).length > 0 ? abrirEspera() : temSeloNovo ? abrirSelos() : loadMine())}
+                aria-label={
+                  Object.keys(vagasEspera).length > 0
+                    ? "Meus agendamentos, abriu vaga na sua lista de espera"
+                    : temSeloNovo
+                      ? "Meus agendamentos, você ganhou uma conquista nova"
+                      : "Meus agendamentos"
+                }
                 className="relative grid place-items-center h-9 w-9 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition"
               >
                 <ClockCounterClockwise className="h-[18px] w-[18px]" />
-                {Object.keys(vagasEspera).length > 0 && (
+                {Object.keys(vagasEspera).length > 0 ? (
                   <span aria-hidden className="absolute top-1 right-1 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-background" />
-                )}
+                ) : temSeloNovo ? (
+                  <span aria-hidden className="absolute top-1 right-1 h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-background" />
+                ) : null}
               </button>
             )}
           </div>
@@ -1907,7 +1941,12 @@ export function BookingApp({ salon }: { salon: Salon }) {
             waitlist={waitlist}
             tab={mineTab}
             onTabChange={setMineTab}
-            onClose={() => { setShowMine(false); setCancelErr(null); setRemarcadoMsg(null); }}
+            onClose={() => {
+              setShowMine(false); setCancelErr(null); setRemarcadoMsg(null);
+              if (mineTab === "selos") setMineTab("next");
+            }}
+            conquistas={conquistas?.enabled && conquistas.client ? conquistas : null}
+            onSelosVistos={marcarSelosVistos}
             onCancelWaitlist={cancelWaitlistEntry}
             cancelingWaitlistId={cancelingWaitlistId}
             onCancelAppt={cancelAppt}
@@ -2154,6 +2193,8 @@ function MineDrawer({
   dicaAparelho,
   vagasEspera,
   onAgendarVaga,
+  conquistas,
+  onSelosVistos,
 }: {
   mine: Appt[];
   waitlist: WaitlistEntry[];
@@ -2174,7 +2215,31 @@ function MineDrawer({
   /** horários livres hoje no dia de cada espera (id → horários) */
   vagasEspera: Record<string, string[]>;
   onAgendarVaga: (w: WaitlistEntry) => void;
+  /** selos e troféus; null esconde a aba */
+  conquistas: ConquistasResposta | null;
+  onSelosVistos: () => void;
 }) {
+  // Quais conquistas eram novas quando a cliente abriu a aba. Guardado aqui
+  // porque, ao marcar como vistas, o pai já tira o aviso — e o destaque tem
+  // que ficar até ela fechar a gaveta.
+  const [novas, setNovas] = useState<Set<string>>(() =>
+    tab === "selos" && conquistas ? conquistasNovas(conquistas.items) : new Set<string>(),
+  );
+  // Gaveta aberta direto na aba de selos (pelo aviso no ícone): marca como vistas.
+  const marcouAoAbrir = useRef(false);
+  useEffect(() => {
+    if (marcouAoAbrir.current || novas.size === 0) return;
+    marcouAoAbrir.current = true;
+    onSelosVistos();
+  }, [novas, onSelosVistos]);
+  function abrirAba(t: MineTab) {
+    if (t === "selos" && conquistas) {
+      const n = conquistasNovas(conquistas.items);
+      if (n.size > 0) setNovas(n);
+    }
+    onTabChange(t);
+  }
+  const temNova = !!conquistas && conquistasNovas(conquistas.items).size > 0;
   // Histórico longo: mostra aos poucos; volta ao começo ao trocar de aba.
   const [qtdHistorico, setQtdHistorico] = useState(HISTORICO_PAGINA);
   // Hora fixada na abertura da gaveta (não muda a cada render).
@@ -2207,15 +2272,18 @@ function MineDrawer({
           <Button variant="ghost" size="sm" onClick={onClose}>Fechar</Button>
         </div>
         <div className="flex gap-1.5 mb-4 rounded-full bg-muted p-1">
-          {(["next", "history", "waitlist"] as MineTab[]).map((t) => (
+          {(["next", "history", "waitlist", ...(conquistas ? ["selos"] : [])] as MineTab[]).map((t) => (
             <button
               key={t}
-              onClick={() => { setQtdHistorico(HISTORICO_PAGINA); onTabChange(t); }}
+              onClick={() => { setQtdHistorico(HISTORICO_PAGINA); abrirAba(t); }}
               className={`flex-1 rounded-full py-1.5 text-sm font-medium transition ${
                 tab === t ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"
               }`}
             >
-              {t === "next" ? "Próximos" : t === "history" ? "Histórico" : "Espera"}
+              {t === "next" ? "Próximos" : t === "history" ? "Histórico" : t === "waitlist" ? "Espera" : "Selos"}
+              {t === "selos" && temNova && (
+                <span aria-label="conquista nova" className="ml-1.5 inline-block h-2 w-2 rounded-full bg-amber-400 align-middle" />
+              )}
               {t === "waitlist" && waiting.some((w) => vagasEspera[w.id]) && (
                 <span aria-label="abriu vaga" className="ml-1.5 inline-block h-2 w-2 rounded-full bg-emerald-500 align-middle" />
               )}
@@ -2238,7 +2306,25 @@ function MineDrawer({
             Não conseguimos carregar seus agendamentos agora. Feche e abra de novo em instantes.
           </div>
         )}
-        {mineErr && waiting.length === 0 && filtered.length === 0 ? null : tab === "waitlist" ? (
+        {tab === "selos" ? (
+          conquistas ? (
+            <>
+              {novas.size > 0 && (
+                <div role="status" className="mb-3 rounded-[var(--radius)] border border-amber-400/50 bg-amber-50 dark:bg-amber-400/10 p-3 text-sm flex items-start gap-2">
+                  <Sparkle weight="fill" className="h-4 w-4 mt-0.5 shrink-0 text-amber-500" />
+                  <span>
+                    {novas.size === 1 ? "Você ganhou uma conquista nova!" : `Você ganhou ${novas.size} conquistas novas!`} Obrigado por voltar sempre.
+                  </span>
+                </div>
+              )}
+              <ConquistasLista
+                items={conquistas.items}
+                novas={novas}
+                vazio="Seus selos aparecem aqui depois do primeiro atendimento."
+              />
+            </>
+          ) : null
+        ) : mineErr && waiting.length === 0 && filtered.length === 0 ? null : tab === "waitlist" ? (
           waiting.length === 0 ? (
             <p className="text-sm text-muted-foreground py-8 text-center">
               Você não está em nenhuma lista de espera.

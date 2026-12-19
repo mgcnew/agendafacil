@@ -12,6 +12,7 @@ import { mensagemErro, DUPLICADO, REGRA_VIOLADA } from "@/lib/erroSupabase";
 import { maskBrPhone, toStoredPhone } from "@/lib/whatsapp/phone";
 import type { Tables } from "@/lib/database.types";
 import { uploadClientPhoto, removeClientPhoto } from "./clientPhotoActions";
+import { ConquistasLista, type ConquistasResposta } from "@/components/Conquistas";
 import { AllergiesCard, HealthTimeline, useHealthRecord, type AllergyDraft, type RecordAppt } from "./HealthRecord";
 import {
   getAnamnesisConfig,
@@ -38,6 +39,7 @@ import {
   Sparkle,
   Star,
   Trash,
+  Trophy,
   User,
   Warning,
   WhatsappLogo,
@@ -73,10 +75,10 @@ const STATUS_LABEL: Record<string, string> = {
   completed: "Concluído", cancelled: "Cancelado", no_show: "Faltou",
 };
 
-type Tab = "dados" | "anamnese" | "historico";
+type Tab = "dados" | "anamnese" | "historico" | "conquistas";
 
 export function ClientDetail({
-  slug, client, anamnesis, history, stats, canManage, niche, isVip, birthday, reactivation,
+  slug, client, anamnesis, history, stats, canManage, niche, isVip, birthday, reactivation, conquistas,
 }: {
   slug: string;
   client: Client;
@@ -88,6 +90,8 @@ export function ClientDetail({
   isVip: boolean;
   birthday: Birthday;
   reactivation: Reactivation;
+  /** null = salão desligou as conquistas */
+  conquistas: ConquistasResposta | null;
 }) {
   const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
@@ -101,6 +105,13 @@ export function ClientDetail({
     ? waLink(client.phone, `Oi ${firstName}! Faz um tempinho que você não vem aqui — bora marcar um horário? 💇`)
     : null;
   const agendarHref = `/painel/${slug}/agenda?novo=1&cliente=${client.id}`;
+  const mostraConquistas = !!conquistas?.enabled;
+  const abas = [
+    ["dados", "Dados", User],
+    ["anamnese", "Anamnese", Heartbeat],
+    ["historico", "Histórico", ClockCounterClockwise],
+    ...(mostraConquistas ? [["conquistas", "Conquistas", Trophy] as const] : []),
+  ] as const;
 
   return (
     <div className="space-y-6">
@@ -198,14 +209,10 @@ export function ClientDetail({
       <div
         role="tablist"
         aria-label="Seções da ficha"
-        onKeyDown={tablistKeys(["dados", "anamnese", "historico"] as const, tab, setTab)}
+        onKeyDown={tablistKeys(abas.map(([k]) => k), tab, setTab)}
         className="flex gap-1 border-b border-border"
       >
-        {([
-          ["dados", "Dados", User],
-          ["anamnese", "Anamnese", Heartbeat],
-          ["historico", "Histórico", ClockCounterClockwise],
-        ] as const).map(([key, label, Icon]) => (
+        {abas.map(([key, label, Icon]) => (
           <button
             key={key}
             type="button"
@@ -255,6 +262,14 @@ export function ClientDetail({
       {tab === "historico" && (
         <div id="painel-historico" role="tabpanel" aria-labelledby="aba-historico">
           <HistoricoTab history={history} />
+        </div>
+      )}
+      {tab === "conquistas" && conquistas && (
+        <div id="painel-conquistas" role="tabpanel" aria-labelledby="aba-conquistas" className="max-w-xl">
+          <p className="mb-4 text-sm text-muted-foreground">
+            O que {firstName} já conquistou e o que falta. Ela vê o mesmo na página de agendamento, em &ldquo;Meus agendamentos&rdquo;. Bom assunto para puxar no WhatsApp quando ela estiver perto de um troféu.
+          </p>
+          <ConquistasLista items={conquistas.items} vazio="Os selos aparecem depois do primeiro atendimento finalizado." />
         </div>
       )}
     </div>
