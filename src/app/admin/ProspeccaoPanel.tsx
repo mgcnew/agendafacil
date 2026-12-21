@@ -443,8 +443,8 @@ export function ProspeccaoPanel() {
       {/* Importar lista (colar texto/CSV) */}
       <AnimatePresence>
       {importing && (
-        <MotionModal key="import" onClose={() => setImporting(false)}>
-        <Card className="w-full sm:max-w-2xl mx-auto max-h-[90vh] overflow-auto p-5 space-y-3 rounded-b-none sm:rounded-[var(--radius)]">
+        <MotionModal lado="largo" key="import" onClose={() => setImporting(false)}>
+        <Card className="w-full sm:max-w-2xl mx-auto max-h-[90vh] overflow-auto p-5 space-y-3 rounded-b-none sm:rounded-[var(--radius)] lg:h-full lg:max-h-none lg:max-w-none lg:rounded-none lg:border-0 lg:shadow-none">
           <p className="font-display font-bold">Importar lista de salões</p>
           <p className="text-sm text-muted-foreground">
             Cole uma linha por salão, na ordem <b>Nome, Bairro, Telefone</b> (só o nome é obrigatório).
@@ -484,8 +484,8 @@ export function ProspeccaoPanel() {
       {/* Formulário (novo/editar) */}
       <AnimatePresence>
       {editing && (
-        <MotionModal key="edit" onClose={() => setEditing(null)}>
-        <Card className="w-full sm:max-w-2xl mx-auto max-h-[90vh] overflow-auto p-5 rounded-b-none sm:rounded-[var(--radius)]">
+        <MotionModal lado="largo" key="edit" onClose={() => setEditing(null)}>
+        <Card className="w-full sm:max-w-2xl mx-auto max-h-[90vh] overflow-auto p-5 rounded-b-none sm:rounded-[var(--radius)] lg:h-full lg:max-h-none lg:max-w-none lg:rounded-none lg:border-0 lg:shadow-none">
           <p className="font-display font-bold mb-3">
             {editing === "new" ? "Novo salão no pipeline" : `Editar — ${editing.name}`}
           </p>
@@ -551,8 +551,8 @@ export function ProspeccaoPanel() {
       {/* Chamar no WhatsApp — prévia editável antes de abrir */}
       <AnimatePresence>
       {waLead && (
-        <MotionModal key="wa" onClose={() => setWaLead(null)}>
-        <Card className="w-full sm:max-w-lg mx-auto max-h-[90vh] overflow-auto p-5 space-y-3 rounded-b-none sm:rounded-[var(--radius)]">
+        <MotionModal lado key="wa" onClose={() => setWaLead(null)}>
+        <Card className="w-full sm:max-w-lg mx-auto max-h-[90vh] overflow-auto p-5 space-y-3 rounded-b-none sm:rounded-[var(--radius)] lg:h-full lg:max-h-none lg:max-w-none lg:rounded-none lg:border-0 lg:shadow-none">
           <div className="flex items-center gap-2">
             <WhatsappLogo className="h-5 w-5 text-emerald-600" />
             <p className="font-display font-bold truncate">WhatsApp — {waLead.name}</p>

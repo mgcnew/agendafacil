@@ -1104,8 +1104,8 @@ function BlogPostModal({
   }
 
   return (
-    <MotionModal onClose={onClose}>
-      <Card className="w-full sm:max-w-2xl mx-auto max-h-[90vh] overflow-auto p-0 rounded-b-none sm:rounded-[var(--radius)]">
+    <MotionModal lado="largo" onClose={onClose}>
+      <Card className="w-full sm:max-w-2xl mx-auto max-h-[90vh] overflow-auto p-0 rounded-b-none sm:rounded-[var(--radius)] lg:h-full lg:max-h-none lg:max-w-none lg:rounded-none lg:border-0 lg:shadow-none">
         <div className="flex items-center justify-between p-5 pb-3 border-b border-border">
           <h3 className="font-display text-lg font-bold">{isNew ? "Novo artigo" : "Editar artigo"}</h3>
           <button
@@ -1399,8 +1399,8 @@ function ManageModal({
   }
 
   return (
-    <MotionModal onClose={onClose}>
-      <Card className="w-full sm:max-w-md mx-auto max-h-[90vh] overflow-auto p-0 rounded-b-none sm:rounded-[var(--radius)]">
+    <MotionModal lado onClose={onClose}>
+      <Card className="w-full sm:max-w-md mx-auto max-h-[90vh] overflow-auto p-0 rounded-b-none sm:rounded-[var(--radius)] lg:h-full lg:max-h-none lg:max-w-none lg:rounded-none lg:border-0 lg:shadow-none">
         <div className="flex items-center justify-between p-5 pb-3 border-b border-border">
           <div className="min-w-0">
             <h3 className="font-display text-lg font-bold truncate">{salon.name}</h3>
