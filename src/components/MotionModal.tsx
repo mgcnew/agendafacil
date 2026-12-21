@@ -8,24 +8,44 @@ import { portalThemeOf, type PortalTheme } from "@/lib/portalTheme";
 const FOCALIZAVEL =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+/** A partir daqui (lg do Tailwind) o modal `lado` vira painel lateral. */
+const TELA_LARGA = "(min-width: 1024px)";
+
 export function MotionModal({
   onClose,
   label,
+  lado,
   children,
 }: {
   onClose?: () => void;
   /** Só quando não há título dentro do modal — se houver, ele vira o rótulo. */
   label?: string;
+  /**
+   * Em tela larga, abre como painel na lateral direita, na altura toda, e a
+   * página atrás continua à vista (ex.: a agenda enquanto edita um horário).
+   * "largo" para formulários maiores. No celular e no tablet nada muda.
+   *
+   * Quem usa ajusta o próprio cartão com variantes `lg:` (altura cheia, sem
+   * cantos nem largura máxima): o cartão é de cada tela.
+   */
+  lado?: boolean | "largo";
   children: React.ReactNode;
 }) {
   const [attrs, setAttrs] = useState<PortalTheme>({});
   const [mounted, setMounted] = useState(false);
+  const [larga, setLarga] = useState(false);
+  const lateral = !!lado && larga;
   const caixa = useRef<HTMLDivElement>(null);
   const idTitulo = useId();
 
   useEffect(() => {
     setMounted(true);
     setAttrs(portalThemeOf(document.querySelector("[data-niche]")));
+    const mq = window.matchMedia(TELA_LARGA);
+    setLarga(mq.matches);
+    const mudou = () => setLarga(mq.matches);
+    mq.addEventListener("change", mudou);
+    return () => mq.removeEventListener("change", mudou);
   }, []);
 
   // Nome do diálogo e ida/volta do foco.
@@ -112,10 +132,13 @@ export function MotionModal({
     <div
       data-niche={attrs.niche}
       data-color={attrs.color}
-      className={`${attrs.className ?? ""} fixed inset-0 z-50 flex items-end sm:items-center justify-center text-foreground bg-transparent`}
+      className={`${attrs.className ?? ""} fixed inset-0 z-50 flex text-foreground bg-transparent ${
+        lateral ? "items-stretch justify-end" : "items-end sm:items-center justify-center"
+      }`}
     >
       <m.div
-        className="absolute inset-0 bg-black/50"
+        // Painel lateral escurece menos: a página atrás é para continuar legível.
+        className={`absolute inset-0 ${lateral ? "bg-black/25" : "bg-black/50"}`}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
@@ -130,10 +153,14 @@ export function MotionModal({
         aria-modal="true"
         aria-label={label}
         tabIndex={-1}
-        className="relative w-full outline-none"
-        initial={{ opacity: 0, y: 16, scale: 0.97 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: 8, scale: 0.97 }}
+        className={
+          lateral
+            ? `relative h-full w-full ${lado === "largo" ? "max-w-[600px]" : "max-w-[480px]"} outline-none bg-card border-l border-border shadow-2xl overflow-hidden`
+            : "relative w-full outline-none"
+        }
+        initial={lateral ? { x: 48, opacity: 0 } : { opacity: 0, y: 16, scale: 0.97 }}
+        animate={lateral ? { x: 0, opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
+        exit={lateral ? { x: 48, opacity: 0 } : { opacity: 0, y: 8, scale: 0.97 }}
         transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
       >
         {children}

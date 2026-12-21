@@ -143,8 +143,8 @@ export function RescheduleAppointment({
   const proNome = pros.find(p => p.id === proId)?.name ?? "esta profissional";
 
   return (
-    <MotionModal onClose={busy ? undefined : onClose}>
-      <Card className="w-full sm:max-w-lg mx-auto max-h-[92dvh] flex flex-col overflow-hidden p-0 rounded-b-none sm:rounded-[var(--radius)]">
+    <MotionModal onClose={busy ? undefined : onClose} lado>
+      <Card className="w-full sm:max-w-lg mx-auto max-h-[92dvh] flex flex-col overflow-hidden p-0 rounded-b-none sm:rounded-[var(--radius)] lg:h-full lg:max-h-none lg:max-w-none lg:rounded-none lg:border-0 lg:shadow-none">
         <div className="flex shrink-0 items-center justify-between border-b border-border px-5 py-4">
           <h3 className="font-display text-lg font-bold">Remarcar horário</h3>
           <button

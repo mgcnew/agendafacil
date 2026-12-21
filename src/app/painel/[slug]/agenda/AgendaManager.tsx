@@ -552,8 +552,8 @@ function ApptDetailModal({
   }
 
   return (
-    <MotionModal onClose={onClose}>
-      <div className="w-full sm:max-w-md mx-auto max-h-[90vh] overflow-y-auto bg-card rounded-t-2xl sm:rounded-[var(--radius)] shadow-2xl flex flex-col">
+    <MotionModal onClose={onClose} lado>
+      <div className="w-full sm:max-w-md mx-auto max-h-[90vh] overflow-y-auto bg-card rounded-t-2xl sm:rounded-[var(--radius)] shadow-2xl flex flex-col lg:h-full lg:max-h-none lg:max-w-none lg:rounded-none lg:border-0 lg:shadow-none">
         {/* Header */}
         <div className="sticky top-0 z-10 bg-card flex items-center justify-between px-5 pt-4 pb-3 border-b border-border">
           <h3 className="font-display text-lg font-bold">Agendamento</h3>
@@ -2378,8 +2378,8 @@ function FinalizeModal({
   const itemNames = [...(items ?? []).map(i => i.name), ...extra.map(i => `${i.service.name}${i.qty > 1 ? ` ×${i.qty}` : ""}`)];
 
   return (
-    <MotionModal onClose={onClose}>
-      <Card className="w-full sm:max-w-md mx-auto p-6 rounded-b-none sm:rounded-[var(--radius)]">
+    <MotionModal onClose={onClose} lado>
+      <Card className="w-full sm:max-w-md mx-auto p-6 rounded-b-none sm:rounded-[var(--radius)] lg:overflow-y-auto lg:h-full lg:max-h-none lg:max-w-none lg:rounded-none lg:border-0 lg:shadow-none">
         <div className="flex items-center justify-between mb-1">
           <h3 className="font-display text-lg font-bold">Finalizar atendimento</h3>
           <button onClick={onClose} className="p-1 rounded hover:bg-muted"><X className="h-5 w-5" /></button>
@@ -2586,8 +2586,8 @@ function BlockModal({
   }
 
   return (
-    <MotionModal onClose={onClose}>
-      <Card className="w-full sm:max-w-sm mx-auto p-6 rounded-b-none sm:rounded-[var(--radius)]">
+    <MotionModal onClose={onClose} lado>
+      <Card className="w-full sm:max-w-sm mx-auto p-6 rounded-b-none sm:rounded-[var(--radius)] lg:overflow-y-auto lg:h-full lg:max-h-none lg:max-w-none lg:rounded-none lg:border-0 lg:shadow-none">
         <div className="flex items-center justify-between mb-1">
           <h3 className="font-display text-lg font-bold flex items-center gap-2">
             <Lock className="h-5 w-5 text-primary" /> Bloquear horário

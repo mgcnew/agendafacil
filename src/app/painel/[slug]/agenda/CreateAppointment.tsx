@@ -303,8 +303,8 @@ export function CreateAppointment({
     : `${totalDuration} min`;
 
   return (
-    <MotionModal onClose={onClose}>
-      <Card className="w-full sm:max-w-4xl mx-auto max-h-[92dvh] flex flex-col overflow-hidden p-0 rounded-b-none sm:rounded-[var(--radius)]">
+    <MotionModal onClose={onClose} lado="largo">
+      <Card className="w-full sm:max-w-4xl mx-auto max-h-[92dvh] flex flex-col overflow-hidden p-0 rounded-b-none sm:rounded-[var(--radius)] lg:h-full lg:max-h-none lg:max-w-none lg:rounded-none lg:border-0 lg:shadow-none">
         <div className="flex shrink-0 items-center justify-between border-b border-border px-5 py-4 sm:px-6">
           <h3 className="font-display text-lg font-bold">Novo agendamento</h3>
           <button
@@ -318,7 +318,7 @@ export function CreateAppointment({
         {/* Corpo rolável. Desktop: à esquerda quem e o quê; à direita com quem
             e quando. Celular: a mesma ordem numa coluna. */}
         <div className="flex-1 min-h-0 overflow-auto px-5 py-5 sm:px-6">
-          <div className="grid gap-6 sm:grid-cols-2 sm:gap-8">
+          <div className="grid gap-6 sm:grid-cols-2 sm:gap-8 lg:grid-cols-1 lg:gap-6">
             <div className="space-y-6 min-w-0">
               <Etapa n={1} titulo="Cliente">
                 <ClientCombobox

@@ -2265,8 +2265,8 @@ function MineDrawer({
       ? "Não finalizado"
       : STATUS_LABEL[a.status] ?? a.status;
   return (
-    <MotionModal onClose={onClose}>
-      <Card className="w-full sm:max-w-md mx-auto max-h-[80vh] overflow-auto p-6 rounded-b-none sm:rounded-[var(--radius)]">
+    <MotionModal onClose={onClose} lado>
+      <Card className="w-full sm:max-w-md mx-auto max-h-[80vh] overflow-auto p-6 rounded-b-none sm:rounded-[var(--radius)] lg:h-full lg:max-h-none lg:max-w-none lg:rounded-none lg:border-0 lg:shadow-none">
         <div className="flex items-center justify-between mb-4">
           <h3 className="font-display text-lg font-bold">Meus agendamentos</h3>
           <Button variant="ghost" size="sm" onClick={onClose}>Fechar</Button>
@@ -2574,8 +2574,8 @@ function RescheduleModal({
   }
 
   return (
-    <MotionModal onClose={saving ? undefined : onClose}>
-      <Card className="w-full sm:max-w-md mx-auto max-h-[90vh] overflow-auto p-6 rounded-b-none sm:rounded-[var(--radius)]">
+    <MotionModal onClose={saving ? undefined : onClose} lado>
+      <Card className="w-full sm:max-w-md mx-auto max-h-[90vh] overflow-auto p-6 rounded-b-none sm:rounded-[var(--radius)] lg:h-full lg:max-h-none lg:max-w-none lg:rounded-none lg:border-0 lg:shadow-none">
         <div className="flex items-center justify-between mb-1">
           <h3 className="font-display text-lg font-bold">Remarcar horário</h3>
           <Button variant="ghost" size="sm" onClick={onClose} disabled={saving}>Fechar</Button>
