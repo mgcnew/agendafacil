@@ -1,0 +1,115 @@
+/* Motion graphic do hero (ver HeroMotion.tsx). Tudo em % e cqw: a peça inteira
+   escala junto com a largura do palco, do celular ao desktop. */
+.palco {
+  position: relative;
+  aspect-ratio: 1;
+  container-type: inline-size;
+  user-select: none;
+  --mov: cubic-bezier(0.7, 0, 0.15, 1);
+  --sai: cubic-bezier(0.16, 1, 0.3, 1);
+  --claro: var(--brand-soft);
+}
+
+/* Cada bloco é uma camada do tamanho do palco recortada por clip-path: muda de
+   forma sem mexer no layout e sem deformar os cantos (scale deformaria). */
+.bloco {
+  position: absolute;
+  inset: 0;
+  transition: clip-path .85s var(--mov);
+}
+.claro { background: var(--claro); }
+.tinta { background: var(--foreground); }
+.marca { background: var(--brand); }
+
+/* Cena 1: o horário é um entre cinco até ser escolhido. */
+.escolhe { animation: escolhe 1.9s linear both; }
+@keyframes escolhe {
+  0% { background: var(--brand); }
+  25%, 84% { background: var(--claro); }
+  100% { background: var(--brand); }
+}
+.toque {
+  position: absolute;
+  left: 84.5%; top: 53%;
+  width: 15cqw; height: 15cqw;
+  margin: -7.5cqw;
+  border-radius: 50%;
+  border: .7cqw solid var(--brand);
+  opacity: 0;
+  animation: toque .8s 1.5s var(--sai) both;
+}
+@keyframes toque {
+  0% { opacity: 0; transform: scale(.3); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: scale(2.6); }
+}
+
+/* "15:00" é o mesmo elemento nas três primeiras cenas: ele viaja. */
+.hora {
+  position: absolute;
+  left: 0; top: 0;
+  font-size: 8.4cqw;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  color: #fff;
+  transform-origin: 0 0;
+  transition: transform .85s var(--mov), opacity .25s linear;
+}
+.horaEscolhe { animation: horaEscolhe 1.9s linear both; }
+@keyframes horaEscolhe {
+  0% { color: #fff; }
+  25%, 84% { color: var(--foreground); }
+  100% { color: #fff; }
+}
+
+.texto {
+  position: absolute;
+  line-height: 1.08;
+  letter-spacing: -.02em;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  padding-bottom: .15em;
+}
+.texto > span {
+  display: block;
+  animation: sobe .6s var(--sai) both;
+}
+@keyframes sobe {
+  from { transform: translateY(110%); }
+  to { transform: none; }
+}
+
+.passo {
+  position: relative;
+  min-height: 2.75rem;
+  padding: 0 .1rem;
+  font-size: .875rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  transition: color .2s;
+}
+.passo:hover, .passo[aria-current] { color: var(--foreground); }
+.trilho {
+  position: absolute;
+  inset: auto 0 .35rem;
+  height: 2px;
+  background: var(--brand);
+  transform-origin: 0 0;
+}
+.enche { animation: enche linear both; }
+@keyframes enche {
+  from { transform: scaleX(0); }
+  to { transform: none; }
+}
+
+@media (min-width: 640px) {
+  .passo { font-size: 1rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bloco, .hora { transition: none; }
+  .escolhe, .horaEscolhe, .texto > span, .enche { animation: none; }
+  .toque { display: none; }
+}

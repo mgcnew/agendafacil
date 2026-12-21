@@ -1,11 +1,10 @@
-import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Check } from "@phosphor-icons/react/dist/ssr";
+import { HeroMotion } from "./HeroMotion";
 
 /**
- * Hero da landing — manchete + ações à esquerda, o produto real à direita:
- * a captura da agenda num quadro grande e a página de agendamento da cliente
- * num celular sobreposto. Sem mockup desenhado: o que aparece é o painel.
+ * Hero da landing — manchete + ações à esquerda; à direita, o caminho de um
+ * horário contado em movimento (HeroMotion), sem captura de tela.
  */
 export function Hero() {
   return (
@@ -42,34 +41,9 @@ export function Hero() {
             </ul>
           </div>
 
-          {/* ── Produto ───────────────────────────────────────── */}
-          <div className="relative af-rise pb-10 sm:pb-0 sm:pr-10 lg:pr-12" style={{ animationDelay: "0.12s" }}>
-            <div className="overflow-hidden rounded-[var(--radius-media)] border border-border bg-secondary shadow-[var(--shadow-media)]">
-              <Image
-                src="/showcase-agenda.png"
-                alt="Agenda do Zulan: atendimentos do dia por profissional e o assistente avisando quem ainda não chegou"
-                width={2880}
-                height={1800}
-                priority
-                sizes="(max-width: 1024px) 92vw, 700px"
-                className="w-full h-auto"
-              />
-            </div>
-
-            {/* Celular — página de agendamento da cliente */}
-            <div className="absolute -bottom-2 right-0 sm:-bottom-10 w-[30%] max-w-[190px] min-w-[112px]">
-              <div className="rounded-[1.9rem] bg-[#0d1014] p-[6px] shadow-[var(--shadow-media)]">
-                <div className="relative overflow-hidden rounded-[1.5rem] bg-white" style={{ aspectRatio: "390 / 760" }}>
-                  <Image
-                    src="/showcase-booking.png"
-                    alt="Página de agendamento do salão no celular da cliente, com a lista de serviços"
-                    fill
-                    sizes="190px"
-                    className="object-cover object-top"
-                  />
-                </div>
-              </div>
-            </div>
+          {/* ── Motion graphic ────────────────────────────────── */}
+          <div className="af-rise" style={{ animationDelay: "0.12s" }}>
+            <HeroMotion />
           </div>
         </div>
       </div>
