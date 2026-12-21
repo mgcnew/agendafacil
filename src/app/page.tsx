@@ -4,6 +4,7 @@ import Image from "next/image";
 import { JsonLd } from "@/components/InlineScript";
 import { PLANS, priceLabel, SUBSCRIBABLE_PLANS } from "@/lib/plans";
 import { Hero } from "@/components/landing/Hero";
+import { NicheStage } from "@/components/landing/NicheStage";
 import { SiteHeader } from "@/components/landing/SiteHeader";
 import { SiteFooter } from "@/components/landing/SiteFooter";
 import { BenefitsQA } from "@/components/landing/BenefitsQA";
@@ -181,26 +182,6 @@ function StructuredData() {
 
 // ── Página ─────────────────────────────────────────────────────────────────
 
-const NICHES = [
-  {
-    img: "/nicho-salao.jpg",
-    alt: "Cabeleireira escovando o cabelo de uma cliente sorridente num salão de beleza claro",
-    title: "Para salão de beleza",
-    services: "Cabelo, unhas, estética e sobrancelha",
-    demo: "/demo/salao",
-    page: null,
-  },
-  {
-    img: "/nicho-barbearia.jpg",
-    alt: "Barbeiro aparando a barba de um cliente numa cadeira de couro, numa barbearia de tijolinho",
-    title: "Para barbearia",
-    services: "Corte, barba e o clima da sua cadeira",
-    demo: "/demo/barbearia",
-    // Quem se reconhece aqui ganha também a página que fala a língua dele.
-    page: { label: "Página para barbearias", href: "/barbearia" },
-  },
-] as const;
-
 const STEPS = [
   {
     title: "Cadastre o salão",
@@ -228,59 +209,9 @@ export default function Home() {
         <Hero />
 
         {/* ── SALÃO E BARBEARIA ────────────────────────────────────────── */}
-        {/* Links da demo com prefetch={false} de propósito: /demo/[vertical] é
-            uma rota que faz login; o prefetch dispararia o login sem clique. */}
         <section aria-labelledby="nichos-titulo" className="py-16 sm:py-24">
           <div className="mx-auto max-w-7xl px-5 sm:px-8">
-            <h2 id="nichos-titulo" className="font-display font-extrabold text-3xl sm:text-5xl tracking-[-0.03em] max-w-2xl text-balance">
-              Feito para o salão. Feito para a barbearia.
-            </h2>
-            <p className="mt-4 text-lg text-muted-foreground max-w-xl">
-              Tema, serviços e linguagem se ajustam ao seu negócio. Escolha o seu
-              e entre num painel de demonstração já funcionando.
-            </p>
-
-            <div className="mt-10 grid md:grid-cols-2 gap-5">
-              {NICHES.map((n) => (
-                <div key={n.title}>
-                  <Link
-                    href={n.demo}
-                    prefetch={false}
-                    className="group relative block overflow-hidden rounded-[var(--radius-media)] aspect-[4/5] sm:aspect-[4/3] bg-secondary"
-                  >
-                    <Image
-                      src={n.img}
-                      alt={n.alt}
-                      fill
-                      sizes="(max-width: 768px) 92vw, 620px"
-                      className="object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
-                    />
-                    <div
-                      aria-hidden
-                      className="absolute inset-0"
-                      style={{ background: "linear-gradient(to top, rgba(13,16,20,.78), rgba(13,16,20,.05) 55%)" }}
-                    />
-                    <div className="absolute inset-x-0 bottom-0 p-5 sm:p-8 flex flex-col items-start gap-4 sm:flex-row sm:items-end sm:justify-between text-white">
-                      <div>
-                        <p className="font-display font-extrabold text-2xl sm:text-3xl tracking-[-0.02em]">{n.title}</p>
-                        <p className="mt-1 text-white/80">{n.services}</p>
-                      </div>
-                      <span className="zl-btn zl-btn-light zl-btn-sm shrink-0">
-                        Ver demonstração <ArrowRight className="h-4 w-4" weight="bold" />
-                      </span>
-                    </div>
-                  </Link>
-                  {n.page && (
-                    <Link
-                      href={n.page.href}
-                      className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--brand)] hover:underline"
-                    >
-                      {n.page.label} <ArrowRight className="h-3.5 w-3.5" weight="bold" />
-                    </Link>
-                  )}
-                </div>
-              ))}
-            </div>
+            <NicheStage />
           </div>
         </section>
 

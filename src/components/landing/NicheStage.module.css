@@ -1,0 +1,22 @@
+/* Palco dos nichos (ver NicheStage.tsx). As duas cenas ocupam a mesma célula;
+   a da barbearia fica por cima e é recortada para entrar e sair. */
+.cena {
+  grid-area: 1 / 1;
+  background: var(--background);
+  color: var(--foreground);
+}
+.porCima {
+  clip-path: inset(0 0 0 100%);
+  transition: clip-path .9s cubic-bezier(0.7, 0, 0.15, 1);
+}
+.porCima[data-ativa="true"] { clip-path: inset(0); }
+
+.foto {
+  transform: scale(1.08);
+  transition: transform 1.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.cena[data-ativa="true"] .foto { transform: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .porCima, .foto { transition: none; }
+}
