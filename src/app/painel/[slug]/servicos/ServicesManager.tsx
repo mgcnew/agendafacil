@@ -465,8 +465,8 @@ export function ServicesManager({
 
       <AnimatePresence>
         {adding && (
-          <MotionModal key="add-service" onClose={closeForm}>
-            <Card className="w-full sm:max-w-lg mx-auto max-h-[90vh] overflow-auto p-6 rounded-b-none sm:rounded-[var(--radius)]">
+          <MotionModal key="add-service" onClose={closeForm} lado>
+            <Card className="w-full sm:max-w-lg mx-auto max-h-[90vh] overflow-auto p-6 rounded-b-none sm:rounded-[var(--radius)] lg:h-full lg:max-h-none lg:max-w-none lg:rounded-none lg:border-0 lg:shadow-none">
           <div className="flex items-center justify-between mb-1">
             <h2 className="font-display font-semibold">
               {editingId ? "Editar serviço" : "Novo serviço"}
@@ -981,8 +981,8 @@ function PresetPicker({
   }
 
   return (
-    <MotionModal onClose={onClose}>
-      <Card className="w-full sm:max-w-lg mx-auto max-h-[85vh] overflow-auto p-6 rounded-b-none sm:rounded-[var(--radius)]">
+    <MotionModal onClose={onClose} lado>
+      <Card className="w-full sm:max-w-lg mx-auto max-h-[85vh] overflow-auto p-6 rounded-b-none sm:rounded-[var(--radius)] lg:h-full lg:max-h-none lg:max-w-none lg:rounded-none lg:border-0 lg:shadow-none">
         <div className="flex items-center justify-between mb-1">
           <h3 className="font-display text-lg font-bold flex items-center gap-2">
             <MagicWand className="h-5 w-5 text-primary" /> Serviços comuns

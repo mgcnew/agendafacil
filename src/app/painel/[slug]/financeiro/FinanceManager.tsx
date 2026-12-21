@@ -1156,8 +1156,8 @@ function ReceberModal({
   receivable, onPick, onClose,
 }: { receivable: Receivable[]; onPick: (r: Receivable) => void; onClose: () => void }) {
   return (
-    <MotionModal onClose={onClose}>
-      <Card className="w-full sm:max-w-sm mx-auto max-h-[80vh] flex flex-col p-0 rounded-b-none sm:rounded-[var(--radius)]">
+    <MotionModal onClose={onClose} lado>
+      <Card className="w-full sm:max-w-sm mx-auto max-h-[80vh] flex flex-col p-0 rounded-b-none sm:rounded-[var(--radius)] lg:h-full lg:max-h-none lg:max-w-none lg:rounded-none lg:border-0 lg:shadow-none">
         <div className="flex items-center justify-between p-5 pb-3 border-b border-border">
           <h3 className="font-display text-lg font-bold flex items-center gap-2">
             <Users className="h-5 w-5 text-primary" /> A receber hoje
@@ -1607,8 +1607,8 @@ function LojaModal({
   const [q, setQ] = useState("");
   const filtered = products.filter((p) => p.name.toLowerCase().includes(q.toLowerCase()));
   return (
-    <MotionModal onClose={onClose}>
-      <Card className="w-full sm:max-w-md mx-auto max-h-[90vh] flex flex-col p-0 rounded-b-none sm:rounded-[var(--radius)]">
+    <MotionModal onClose={onClose} lado>
+      <Card className="w-full sm:max-w-md mx-auto max-h-[90vh] flex flex-col p-0 rounded-b-none sm:rounded-[var(--radius)] lg:h-full lg:max-h-none lg:max-w-none lg:rounded-none lg:border-0 lg:shadow-none">
         <div className="flex items-center justify-between p-5 pb-3 border-b border-border">
           <h3 className="font-display text-lg font-bold flex items-center gap-2"><Stack className="h-5 w-5 text-primary" /> Loja</h3>
           <button onClick={onClose} className="p-1 rounded hover:bg-muted"><X className="h-5 w-5" /></button>
@@ -1646,8 +1646,8 @@ function ServicePickerModal({
   const [q, setQ] = useState("");
   const filtered = services.filter((s) => s.name.toLowerCase().includes(q.toLowerCase()));
   return (
-    <MotionModal onClose={onClose}>
-      <Card className="w-full sm:max-w-md mx-auto max-h-[90vh] flex flex-col p-0 rounded-b-none sm:rounded-[var(--radius)]">
+    <MotionModal onClose={onClose} lado>
+      <Card className="w-full sm:max-w-md mx-auto max-h-[90vh] flex flex-col p-0 rounded-b-none sm:rounded-[var(--radius)] lg:h-full lg:max-h-none lg:max-w-none lg:rounded-none lg:border-0 lg:shadow-none">
         <div className="flex items-center justify-between p-5 pb-3 border-b border-border">
           <h3 className="font-display text-lg font-bold flex items-center gap-2"><Sparkle className="h-5 w-5 text-primary" /> Serviço extra</h3>
           <button onClick={onClose} className="p-1 rounded hover:bg-muted"><X className="h-5 w-5" /></button>
@@ -1717,8 +1717,8 @@ function ManualModal({
   }
 
   return (
-    <MotionModal onClose={onClose}>
-      <Card className="w-full sm:max-w-md mx-auto p-6 rounded-b-none sm:rounded-[var(--radius)]">
+    <MotionModal onClose={onClose} lado>
+      <Card className="w-full sm:max-w-md mx-auto p-6 rounded-b-none sm:rounded-[var(--radius)] lg:overflow-y-auto lg:h-full lg:max-h-none lg:max-w-none lg:rounded-none lg:border-0 lg:shadow-none">
         <div className="flex items-center justify-between mb-4">
           <h3 className="font-display text-lg font-bold flex items-center gap-2"><Wallet className="h-5 w-5 text-primary" /> Movimentar caixa</h3>
           <button onClick={onClose} className="p-1 rounded hover:bg-muted"><X className="h-5 w-5" /></button>
@@ -1776,8 +1776,8 @@ function MovementsModal({
   transactions, onReceipt, onReverse, onClose,
 }: { transactions: Tx[]; onReceipt: (t: Tx) => void; onReverse?: (t: Tx) => void; onClose: () => void }) {
   return (
-    <MotionModal onClose={onClose}>
-      <Card className="w-full sm:max-w-md mx-auto max-h-[90vh] flex flex-col p-0 rounded-b-none sm:rounded-[var(--radius)]">
+    <MotionModal onClose={onClose} lado>
+      <Card className="w-full sm:max-w-md mx-auto max-h-[90vh] flex flex-col p-0 rounded-b-none sm:rounded-[var(--radius)] lg:h-full lg:max-h-none lg:max-w-none lg:rounded-none lg:border-0 lg:shadow-none">
         <div className="flex items-center justify-between p-5 pb-3 border-b border-border">
           <h3 className="font-display text-lg font-bold">Movimentações de hoje</h3>
           <button onClick={onClose} className="p-1 rounded hover:bg-muted"><X className="h-5 w-5" /></button>
@@ -1944,8 +1944,8 @@ function ReceiptModal({ tx, salon, onClose }: { tx: Tx; salon: SalonInfo; onClos
   })();
 
   return (
-    <MotionModal onClose={onClose}>
-      <Card className="w-full sm:max-w-md mx-auto max-h-[90vh] overflow-auto p-6 rounded-b-none sm:rounded-[var(--radius)]">
+    <MotionModal onClose={onClose} lado>
+      <Card className="w-full sm:max-w-md mx-auto max-h-[90vh] overflow-auto p-6 rounded-b-none sm:rounded-[var(--radius)] lg:h-full lg:max-h-none lg:max-w-none lg:rounded-none lg:border-0 lg:shadow-none">
         <div className="flex items-center justify-between mb-4">
           <h3 className="font-display text-lg font-bold flex items-center gap-2">
             <Receipt className="h-5 w-5 text-primary" /> Cupom não fiscal
@@ -2153,8 +2153,8 @@ function CommissionModal({
   })();
 
   return (
-    <MotionModal onClose={onClose}>
-      <Card className="w-full sm:max-w-md mx-auto max-h-[90vh] flex flex-col p-0 rounded-b-none sm:rounded-[var(--radius)]">
+    <MotionModal onClose={onClose} lado>
+      <Card className="w-full sm:max-w-md mx-auto max-h-[90vh] flex flex-col p-0 rounded-b-none sm:rounded-[var(--radius)] lg:h-full lg:max-h-none lg:max-w-none lg:rounded-none lg:border-0 lg:shadow-none">
         <div className="flex items-center justify-between p-5 pb-3 border-b border-border">
           <div className="min-w-0">
             <h3 className="font-display text-lg font-bold flex items-center gap-2">
@@ -2406,8 +2406,8 @@ function CloseModal({
     : null;
 
   return (
-    <MotionModal onClose={onClose}>
-      <Card className="w-full sm:max-w-md mx-auto p-6 rounded-b-none sm:rounded-[var(--radius)]">
+    <MotionModal onClose={onClose} lado>
+      <Card className="w-full sm:max-w-md mx-auto p-6 rounded-b-none sm:rounded-[var(--radius)] lg:overflow-y-auto lg:h-full lg:max-h-none lg:max-w-none lg:rounded-none lg:border-0 lg:shadow-none">
         {report ? (
           /* ── estado de sucesso ── */
           <div className="space-y-4">
@@ -2657,8 +2657,8 @@ function SessionDetailModal({
   const waHref = `https://wa.me/?text=${encodeURIComponent(buildClosingReportText(reportData, salon))}`;
 
   return (
-    <MotionModal onClose={onClose}>
-      <Card className="w-full sm:max-w-md mx-auto max-h-[90vh] flex flex-col p-0 rounded-b-none sm:rounded-[var(--radius)]">
+    <MotionModal onClose={onClose} lado>
+      <Card className="w-full sm:max-w-md mx-auto max-h-[90vh] flex flex-col p-0 rounded-b-none sm:rounded-[var(--radius)] lg:h-full lg:max-h-none lg:max-w-none lg:rounded-none lg:border-0 lg:shadow-none">
         <div className="flex items-center justify-between p-5 pb-3 border-b border-border">
           <div className="min-w-0">
             <h3 className="font-display text-lg font-bold flex items-center gap-2">

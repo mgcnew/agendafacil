@@ -346,8 +346,8 @@ function CampaignEditor({
   }
 
   return (
-    <MotionModal onClose={onClose}>
-      <Card className="w-full sm:max-w-lg mx-auto max-h-[90vh] overflow-auto p-6 rounded-b-none sm:rounded-[var(--radius)]">
+    <MotionModal onClose={onClose} lado>
+      <Card className="w-full sm:max-w-lg mx-auto max-h-[90vh] overflow-auto p-6 rounded-b-none sm:rounded-[var(--radius)] lg:h-full lg:max-h-none lg:max-w-none lg:rounded-none lg:border-0 lg:shadow-none">
         <div className="flex items-center justify-between mb-5">
           <h3 className="font-display text-lg font-bold">{campaign ? "Editar campanha" : "Nova campanha"}</h3>
           <button

@@ -291,8 +291,8 @@ export function InventoryManager({
 
       <AnimatePresence>
         {adding && (
-          <MotionModal key="add-product" onClose={() => { setAdding(false); resetForm(); }}>
-            <Card className="w-full sm:max-w-lg mx-auto p-6 rounded-b-none sm:rounded-[var(--radius)]">
+          <MotionModal key="add-product" lado onClose={() => { setAdding(false); resetForm(); }}>
+            <Card className="w-full sm:max-w-lg mx-auto p-6 rounded-b-none sm:rounded-[var(--radius)] lg:overflow-y-auto lg:h-full lg:max-h-none lg:max-w-none lg:rounded-none lg:border-0 lg:shadow-none">
               <div className="flex items-center justify-between mb-5">
                 <h3 className="font-display text-lg font-bold">{editingId ? "Editar produto" : "Novo produto"}</h3>
                 <button onClick={() => { setAdding(false); resetForm(); }} className="p-1 rounded hover:bg-muted">
