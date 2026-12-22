@@ -1,6 +1,13 @@
 import type { NextConfig } from "next";
 
+// Na VPS o Storage responde no nosso domínio, não em *.supabase.co.
+const supabaseHost = process.env.NEXT_PUBLIC_SUPABASE_URL
+  ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).hostname
+  : null;
+
 const nextConfig: NextConfig = {
+  // Só o Dockerfile liga: a Vercel e o `npm start` continuam como estavam.
+  output: process.env.BUILD_STANDALONE === "1" ? "standalone" : undefined,
   images: {
     qualities: [75, 92],
     // Imagens da galeria/logo vêm do Supabase Storage.
@@ -10,6 +17,15 @@ const nextConfig: NextConfig = {
         hostname: "**.supabase.co",
         pathname: "/storage/v1/object/public/**",
       },
+      ...(supabaseHost
+        ? [
+            {
+              protocol: "https" as const,
+              hostname: supabaseHost,
+              pathname: "/storage/v1/object/public/**",
+            },
+          ]
+        : []),
     ],
   },
   experimental: {

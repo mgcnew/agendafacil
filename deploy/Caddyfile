@@ -1,0 +1,31 @@
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMINIO_APP} {
+	encode zstd gzip
+	reverse_proxy app:3000
+}
+
+# Ex.: www.zulan.com.br. Sem valor no .env, vira um endereço que não existe.
+{$DOMINIO_REDIR} {
+	redir https://{$DOMINIO_APP}{uri} permanent
+}
+
+# Só o que o navegador usa. O gateway também serve o Studio (painel do banco)
+# na raiz e as Edge Functions: os dois ficam fora da internet.
+{$DOMINIO_API} {
+	@publico path /auth/v1/* /rest/v1/* /realtime/v1/* /storage/v1/*
+	handle @publico {
+		reverse_proxy kong:8000
+	}
+	handle {
+		respond 404
+	}
+}
+
+# Modelos de e-mail para o Auth. Porta não publicada: só a rede do Docker vê.
+http://caddy:8090 {
+	root * /modelos
+	file_server
+}

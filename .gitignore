@@ -32,6 +32,7 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!deploy/.env.example
 
 # vercel
 .vercel
@@ -46,3 +47,7 @@ APLICAR-whatsapp.sql
 
 # Artefatos de sessão do Playwright MCP (snapshots e logs do navegador)
 .playwright-mcp/
+
+# Migração para a VPS: dumps têm dados reais de clientes. NUNCA commitar.
+deploy/dumps/
+deploy/backups/

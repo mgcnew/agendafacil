@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# docker compose com os arquivos e o .env certos. Ex.: ./dc ps
+. "$(dirname "$0")/lib.sh"
+exige_env
+dc "$@"

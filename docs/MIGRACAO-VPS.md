@@ -1,219 +1,222 @@
-# Migração para VPS — plano
+# Migração para a VPS — roteiro
 
-> Status: **planejado, não iniciado** (19/12/2026).
-> Este documento é o ponto de partida para executar a migração em outra máquina.
-> Nenhum arquivo de infraestrutura (Dockerfile, compose etc.) foi criado ainda.
+> **Situação em 22/12/2026:** arquivos e scripts prontos na branch `infra/vps`. Nada foi
+> executado na VPS, e a produção continua na Vercel + Supabase Cloud.
+> **Ainda não testado com Docker:** a máquina onde isto foi escrito não tem Docker. O ensaio
+> (Parte 2) é o primeiro teste de verdade e não encosta na produção.
 
-## Objetivo
+Tudo roda **na VPS**, por SSH. O computador que você usar só precisa de um terminal.
 
-Tirar o Zulan da Vercel + Supabase Cloud + Evolution hospedada e rodar **tudo numa VPS própria
-em São Paulo**, num único **Docker Compose**: app Next.js, Supabase self-hosted e Evolution API.
+## O que muda de lugar
 
-**Por que agora:** só **um salão** usa o sistema hoje. Uma janela de manutenção curta e
-reconectar o WhatsApp por QR custam pouco agora e muito depois que entrarem mais salões.
-
-## Situação atual
-
-| Peça | Onde roda hoje | Observação |
+| Peça | Hoje | Depois |
 |---|---|---|
-| App Next.js 16 | Vercel, região `gru1` (São Paulo) | `vercel.json` só fixa a região; sem crons nem pacotes `@vercel/*` |
-| Banco + Auth + Storage | Supabase Cloud, projeto `salao-br` (`lllibsgqpvgmpurzmram`), `sa-east-1` | Postgres 17 |
-| Edge Functions | Supabase Cloud | `send-push`, `send-whatsapp` |
-| WhatsApp | Evolution API na Integrator, com o banco em **Oregon** | cada mensagem cruza até os EUA e volta |
-| Pagamentos | Asaas (externo, continua externo) | webhook aponta para o app |
-| Push | Firebase (externo, continua externo) | |
+| App Next.js | Vercel | container `app` |
+| Banco, login, arquivos, funções | Supabase Cloud (`lllibsgqpvgmpurzmram`) | Supabase oficial em containers |
+| WhatsApp (Evolution) | Integrator, banco em Oregon | container `evolution` |
+| HTTPS | Vercel | container `caddy` (certificado automático) |
+| Asaas, Firebase, Resend | externos | continuam externos |
 
-### Tamanho dos dados (19/12/2026)
+Só o Caddy fica aberto para a internet. O painel do banco e o da Evolution só abrem por túnel SSH.
 
-- Banco: **68 MB**, 12 usuários no `auth.users`
-- Storage: **32 arquivos, ~3,7 MB**, buckets `logos` e `gallery`
-- 107 migrations em `supabase/migrations/`
+---
 
-O volume é pequeno: dump e restore levam minutos.
+## Parte 1 — Antes de sentar na outra máquina
 
-### Recursos do Supabase que o app usa
+Junte num gerenciador de senhas. **Nada disto está no GitHub:**
 
-O app usa muito mais do que o banco, por isso **trocar o Supabase por Postgres puro não é viável**
-(reescreveria metade do app). O caminho é **Supabase self-hosted**.
+- [ ] **Acesso SSH à VPS** com um usuário que tenha `sudo`.
+- [ ] **`.env.local` desta máquina** (ou os valores em Vercel → Settings → Environment Variables).
+      Dele saem: Firebase (7 valores), OpenAI, DeepSeek e Asaas.
+- [ ] **Asaas sandbox:** chave e token de webhook, para o ensaio.
+- [ ] **Resend:** uma API Key para o e-mail. Ver `supabase/email-templates/SETUP-SMTP.md`.
+- [ ] **Firebase:** o JSON da conta de serviço (Configurações do projeto → Contas de serviço).
+- [ ] **Senha do banco do Supabase.** Se não lembrar, crie outra em Project Settings → Database.
+      O app não usa essa senha, então trocar não derruba nada.
+- [ ] **Acesso ao DNS** de `zulan.com.br` (Hostinger).
+- [ ] **Backup:** uma conta de armazenamento externo (Cloudflare R2, Backblaze ou S3).
 
-- **Auth:** login, cadastro, `verifyOtp`, troca de senha, `auth.admin.generateLink`
-- **PostgREST:** queries e **40 arquivos com `.rpc()`**
-- **Storage:** logos e galeria (`next.config.ts` libera imagens de `**.supabase.co`)
-- **Realtime:** 2 telas
-- **Edge Functions:** `send-push`, `send-whatsapp`
-- **Extensões:** `pg_cron 1.6.4`, `pg_net 0.20.3`, `pg_stat_statements`, `pgcrypto`, `supabase_vault`, `uuid-ossp`
-- **Vault:** 2 segredos, `push_webhook_secret` e `whatsapp_webhook_secret`
-- **pg_cron:** 11 jobs:
-  - `mrr-daily-snapshot` (03:05)
-  - `appointment-reminders-daily` (23:00)
-  - `reset-demo-salons` (06:00)
-  - `whatsapp-drain` (a cada minuto)
-  - `whatsapp-unstick` (a cada 10 minutos)
-  - `whatsapp-reminders`, `whatsapp-reviews`, `whatsapp-birthdays`, `whatsapp-winback-auto`, `whatsapp-service-returns` e `whatsapp-package-reminders` (de hora em hora)
+Os segredos do WhatsApp, do push e do banco são **novos**: o script gera.
 
-### ⚠️ URLs fixas dentro do banco
+---
 
-Funções SQL chamam as Edge Functions via `pg_net` com a URL **fixa no código**:
+## Parte 2 — Ensaio (não afeta a produção)
 
-```
-https://lllibsgqpvgmpurzmram.supabase.co/functions/v1/send-push
-https://lllibsgqpvgmpurzmram.supabase.co/functions/v1/send-whatsapp
-```
+### 2.1 DNS do ensaio
 
-Aparecem em:
-- `20260703_notify_appointment_inapp.sql`
-- `20260703_notify_appointment_push.sql`
-- `20260713_appointment_reminder_notifications.sql`
-- `20260714_appointment_waitlist.sql`
-- `20260716_demo_mode_notify.sql`
-- `20260727_whatsapp_cron.sql`
-- `20260731_aviso_de_secretaria.sql` (2x)
+Na Hostinger, dois registros `A` para o IP da VPS: `teste` e `api-teste`.
 
-Depois do restore, essas funções continuariam chamando o Supabase Cloud.
-**Antes da migração**, criar uma migration que tire a URL do código, lendo de um segredo do
-Vault (ex.: `functions_base_url`) e recriando as funções afetadas. Assim, na VPS, basta trocar o
-valor do segredo. Dentro do Docker, o valor será `http://kong:8000/functions/v1`.
+### 2.2 Preparar
 
-### Variáveis de ambiente
-
-**App (Next.js):**
-- Supabase: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
-- Site: `NEXT_PUBLIC_SITE_URL`
-- Firebase: `NEXT_PUBLIC_FIREBASE_*`, 7 variáveis
-- Asaas: `ASAAS_API_KEY`, `ASAAS_BASE_URL`, `ASAAS_WEBHOOK_TOKEN`
-- WhatsApp: `EVOLUTION_URL`, `EVOLUTION_API_KEY`, `WHATSAPP_INBOUND_SECRET`
-- IA: `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`
-
-**Edge Functions:**
-- Supabase: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`
-- Push: `FIREBASE_SERVICE_ACCOUNT_JSON`, `PUSH_WEBHOOK_SECRET`
-- WhatsApp: `EVOLUTION_URL`, `EVOLUTION_API_KEY`, `WHATSAPP_DRIVER`, `WHATSAPP_WEBHOOK_SECRET`
-
-Os valores atuais estão na Vercel (Settings → Environment Variables) e no Supabase
-(Edge Functions → Secrets). **Nunca commitar valores.**
-
-### Como o app usa a Evolution
-
-- `src/lib/whatsapp/evolution.ts`: cria uma instância **por salão** (`/instance/create`), conecta
-  por QR (`/instance/connect`), consulta o estado e faz logout/delete.
-- O envio sai de `/message/sendText`, pelo app e pela Edge Function `send-whatsapp`
-  (`supabase/functions/send-whatsapp/drivers.ts`).
-- As mensagens recebidas chegam pelo webhook `src/app/api/whatsapp/webhook/route.ts`.
-
-Consequência: **não é preciso migrar o banco da Evolution**. Na nova instalação, o salão lê o
-QR de novo pela tela que o app já tem.
-
-## Arquitetura alvo
-
-```
-VPS São Paulo — docker compose
-├── caddy        → HTTPS automático (Let's Encrypt); única coisa exposta (80/443)
-│                  seudominio.com.br      → app:3000
-│                  api.seudominio.com.br  → kong:8000
-├── app          → Next.js (imagem gerada no GitHub Actions, VPS só faz pull)
-├── evolution    → Evolution API (WhatsApp); interno: http://evolution:8080
-├── redis        → cache da Evolution
-└── supabase (compose oficial: github.com/supabase/supabase, pasta docker/)
-    ├── db         → Postgres 17 (bancos: postgres + evolution)
-    ├── kong       → gateway da API
-    ├── auth       → GoTrue
-    ├── rest       → PostgREST
-    ├── realtime
-    ├── storage    → arquivos em volume persistente
-    ├── functions  → edge-runtime com send-push e send-whatsapp
-    ├── meta
-    └── studio     → painel do banco (NÃO expor sem senha; ideal: só via túnel SSH)
+```bash
+sudo mkdir -p /opt/zulan && sudo chown $USER /opt/zulan
+git clone -b infra/vps https://github.com/mgcnew/agendafacil.git /opt/zulan/app
+cd /opt/zulan/app/deploy
+./00-checar.sh        # diz o que falta; não muda nada
+./01-preparar.sh      # baixa o Supabase oficial e cria o .env com os segredos
+nano .env             # preencha a parte PREENCHER (deixe AMBIENTE=teste)
+./00-checar.sh        # de novo, agora confere domínios e campos
 ```
 
-Comunicação interna, sem passar pela internet:
-- App → Evolution: `EVOLUTION_URL=http://evolution:8080`
-- Evolution → webhook: `http://app:3000/api/whatsapp/webhook`
-- Edge Functions → Evolution: `http://evolution:8080`
-- `pg_net` → Edge Functions: `http://kong:8000/functions/v1/...`
+Se o repositório for privado, o `git clone` pede um token do GitHub com leitura.
+Se faltar o Docker: https://docs.docker.com/engine/install/
 
-O browser precisa de URL pública para o Supabase: `NEXT_PUBLIC_SUPABASE_URL=https://api.seudominio.com.br`.
+### 2.3 Copiar os dados e subir
 
-### Requisitos da VPS
+```bash
+./02-exportar.sh          # copia o banco da nuvem (só leitura)
+./03-restaurar.sh         # sobe o Supabase e carrega a cópia
+./04-copiar-arquivos.sh   # logos e galeria
+./dc build app            # gera a imagem do site (alguns minutos)
+./dc up -d                # sobe o resto
+./verificar.sh            # confere tudo
+```
 
-- **Mínimo de 4 vCPU, 8 GB de RAM e 80 GB de SSD.** O Supabase self-hosted sobe ~10 containers.
-- Ubuntu 22.04/24.04, Docker + Docker Compose.
-- Firewall: só 22, 80 e 443. **Nunca expor 5432 (Postgres), 8000 (Kong direto) nem o Studio.**
-- ❓ **A confirmar:** CPU/RAM/disco da VPS atual de São Paulo.
-- ❓ **A confirmar:** domínio definitivo e o subdomínio da API.
+O `02` pede a conexão do Supabase: botão **Connect** → **Session pooler**, já com a senha.
 
-## Arquivos a criar no repositório
+### 2.4 Testar em https://teste.zulan.com.br
 
-1. **`Dockerfile`** (multi-stage, Node 22 alpine), executando `server.js` do standalone.
-2. **`next.config.ts`:**
-   - adicionar `output: "standalone"`;
-   - incluir o novo domínio em `images.remotePatterns`, mantendo `**.supabase.co` até a virada.
-3. **`.dockerignore`**
-4. **`deploy/docker-compose.yml`**: compose oficial do Supabase + `app` + `evolution` + `redis` + `caddy`.
-5. **`deploy/Caddyfile`**
-6. **`deploy/.env.example`**: todas as variáveis, sem valores.
-7. **`.github/workflows/deploy.yml`**:
-   - build da imagem e push para o GHCR (`ghcr.io/mgcnew/agendafacil`);
-   - via SSH na VPS: `docker compose pull app && docker compose up -d app`.
-   - O mesmo esquema já usado no outro projeto.
-   - Atenção: as variáveis `NEXT_PUBLIC_*` são embutidas **no build**. Precisam ser passadas como build args no Actions.
-8. **Migration** que tira a URL fixa das Edge Functions (ver acima).
-9. **`deploy/backup.sh`** + cron no host: `pg_dump` diário compactado, enviado **para fora da VPS** (bucket S3/Backblaze/R2), com retenção.
+- [ ] Entrar com um usuário existente, com a senha de sempre
+- [ ] Agenda, caixa e ficha de cliente abrem com os dados certos
+- [ ] Logos e galeria aparecem; enviar uma foto nova funciona
+- [ ] Agendar pelo link público do salão
+- [ ] "Esqueci a senha" chega no e-mail e abre o link certo
+- [ ] Ativar as notificações num celular **seu** e receber um push
+- [ ] WhatsApp: conectar um número **de teste** (nunca o do salão), rodar
+      `./05-ligar-jobs.sh`, agendar para o **seu** telefone e receber a mensagem
 
-## Passo a passo
+**O ensaio usa dados reais. Proteções já embutidas:** com `AMBIENTE=teste`, os celulares da equipe
+e a fila de mensagens são apagados da cópia, e os jobs de aniversário, lembrete e recuperação não
+ligam. Mesmo assim, não altere o horário de clientes reais com o WhatsApp conectado.
+Login por biometria não funciona no ensaio: ela é presa ao domínio `zulan.com.br`.
 
-### Fase 1 — Preparar (sem mexer em produção)
-- [ ] Confirmar a configuração da VPS e o domínio.
-- [ ] Criar os arquivos da lista acima numa branch.
-- [ ] Criar e aplicar no Supabase Cloud a migration da URL via Vault. Funciona igual hoje, só muda de onde lê a URL.
+### 2.5 Backup
 
-### Fase 2 — Ensaio local (Docker Desktop no PC)
-- [ ] Subir o compose local.
-- [ ] `pg_dump` do Supabase Cloud com `--schema=public --schema=auth --schema=storage` + roles; restaurar no Postgres local.
-  - Connection string em Supabase → Project Settings → Database.
-  - Usar a mesma versão major (17) do `pg_dump`.
-- [ ] Copiar os 32 arquivos dos buckets `logos` e `gallery` para o Storage local.
-- [ ] Recriar os 11 jobs do pg_cron. Conferir se vieram no dump (`select * from cron.job`).
-- [ ] Recriar os segredos do Vault (`push_webhook_secret`, `whatsapp_webhook_secret`, `functions_base_url`).
-- [ ] Testar:
-  - login com usuário existente (a senha antiga tem que funcionar);
-  - agenda, upload de logo e realtime;
-  - push e WhatsApp com uma instância de teste.
+```bash
+sudo apt install rclone && rclone config     # cria o destino, ex.: "r2"
+nano .env                                    # RCLONE_DESTINO=r2:zulan-backups
+./backup.sh
+```
 
-### Fase 3 — VPS em subdomínio de teste
-- [ ] Instalar Docker na VPS, clonar o repo e preencher `deploy/.env` com os segredos **novos**:
-  - `JWT_SECRET`, gerando `ANON_KEY` e `SERVICE_ROLE_KEY`;
-  - `POSTGRES_PASSWORD`;
-  - senha do Studio;
-  - API key da Evolution.
-- [ ] Configurar o SMTP do Auth. Ver `supabase/email-templates/SETUP-SMTP.md` e copiar os templates `confirm-signup.html` e `reset-password.html`.
-- [ ] Subir em `teste.seudominio.com.br` / `api-teste.seudominio.com.br` e repetir os testes da Fase 2.
-- [ ] Configurar o backup e **testar um restore** dele.
+- [ ] Agendar: `crontab -e` e colar
+      `30 4 * * * /opt/zulan/app/deploy/backup.sh >> /opt/zulan/backup.log 2>&1`
+- [ ] **Testar a volta** (ver "Restaurar um backup"). Backup nunca restaurado não conta.
 
-### Fase 4 — Virada (janela de manutenção, avisar o salão)
-- [ ] Pausar escrita: manutenção no app atual.
-- [ ] Dump final do Supabase Cloud e restore na VPS. Copiar os arquivos do Storage de novo.
-- [ ] Atualizar o DNS do domínio principal para a VPS.
-- [ ] No novo Auth: Site URL + Redirect URLs com o domínio final.
-- [ ] Asaas: trocar a URL do webhook.
-- [ ] WhatsApp: o salão **lê o QR de novo** na nova Evolution.
-- [ ] Passkeys (WebAuthn) continuam funcionando **se o domínio for o mesmo**. Se mudar, precisam ser recadastradas.
-- [ ] Testar o fluxo completo com o salão.
+---
 
-### Fase 5 — Desligar o antigo (depois de alguns dias estável)
-- [ ] Desconectar o projeto da Vercel.
-- [ ] Pausar e depois excluir o projeto Supabase Cloud `salao-br`, **só depois de ter backup da VPS testado**.
-- [ ] Encerrar a Evolution na Integrator.
-- [ ] Remover `**.supabase.co` do `next.config.ts` e apagar `vercel.json`.
+## Parte 3 — Virada
 
-## Responsabilidades que passam a ser nossas
+Escolha um horário com o salão fechado e avise antes. Reserve duas horas.
 
-- **Backup:** diário, fora da VPS, com restore testado. É o item mais crítico.
-- **Atualizações:** Supabase (imagens do compose), Evolution, Docker e sistema.
-- **Monitoramento:** disco cheio derruba o Postgres. Ter alerta de disco e de uptime (ex.: Uptime Kuma).
-- **Segurança:** firewall, SSH só por chave, Studio fechado.
+**Na véspera:** baixe o TTL dos registros `@` e `www` para 300 e **anote os valores atuais**
+(são o caminho de volta). Crie o registro `A` de `api` para a VPS.
 
-## Para quem for continuar (inclusive o Claude)
+1. **Parar a nuvem.** No SQL Editor do Supabase:
+   ```sql
+   select cron.alter_job(jobid, active := false) from cron.job;
+   ```
+   Na Vercel, pause o projeto. A partir daqui ninguém agenda.
+2. **Trocar o `.env`:**
+   ```
+   AMBIENTE=producao
+   DOMINIO_APP=zulan.com.br
+   DOMINIO_API=api.zulan.com.br
+   DOMINIO_REDIR=www.zulan.com.br
+   ASAAS_API_KEY='...produção...'
+   ASAAS_BASE_URL=https://api.asaas.com/v3
+   ASAAS_WEBHOOK_TOKEN=...produção...
+   APP_IMAGE=zulan-app:local
+   ```
+3. **Copiar de novo e subir:**
+   ```bash
+   ./02-exportar.sh && ./03-restaurar.sh --zerar && ./04-copiar-arquivos.sh
+   ./dc build app && ./dc up -d
+   ```
+4. **DNS:** `@` e `www` viram registros `A` para a VPS. Não mexa nos registros do Resend.
+5. **`./verificar.sh`** até dar tudo certo. O certificado pode levar alguns minutos.
+6. **Asaas (produção):** confira se o webhook é `https://zulan.com.br/api/asaas/webhook`.
+7. **Salão:** entrar de novo, **ler o QR do WhatsApp** e reativar as notificações se não chegarem.
+8. **`./05-ligar-jobs.sh`** — só agora. A partir daqui o sistema fala com clientes.
+9. Fazer um agendamento de ponta a ponta com o salão, e rodar `./backup.sh`.
 
-1. Ler este documento e o `AGENTS.md`. O Next 16 tem mudanças: consultar `node_modules/next/dist/docs/`.
-2. Responder os ❓ acima: configuração da VPS e domínio.
-3. Começar pela **Fase 1**, numa branch, sem tocar em produção.
+### Se der errado
+
+Volte os registros `@` e `www` anotados, reative o projeto na Vercel e religue os jobs no SQL Editor:
+`select cron.alter_job(jobid, active := true) from cron.job;`. Na VPS: `./05-ligar-jobs.sh --desligar`.
+O que foi agendado na VPS nesse meio tempo **não volta sozinho** para a nuvem, então decida cedo.
+
+### Depois de uma semana estável
+
+- [ ] Juntar `infra/vps` na `master`
+- [ ] Backup externo conferido → pausar e só então excluir o `salao-br`
+- [ ] Desconectar a Vercel e encerrar a Evolution na Integrator
+- [ ] Apagar `deploy/dumps` e `/opt/zulan/dados/antigo-*` (dados reais de clientes)
+
+---
+
+## Dia a dia
+
+**Publicar uma versão nova, direto na VPS:** `git pull && ./dc build app && ./dc up -d app`
+
+**Pelo GitHub Actions:** crie o Environment `producao`, cole nele a saída de
+`./variaveis-github.sh` e os secrets `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY` e `VPS_KNOWN_HOSTS`
+(saída de `ssh-keyscan <ip>`). Depois: Actions → Deploy na VPS → Run workflow. Se a versão nova não
+subir, o script volta para a anterior. O botão só aparece depois que o arquivo estiver na `master`.
+
+**Ver o que está acontecendo:** `./dc ps` e `./dc logs -f app`
+
+**Abrir os painéis** (do seu computador, com o túnel aberto):
+```bash
+ssh -L 8000:127.0.0.1:8000 -L 8081:127.0.0.1:8081 usuario@ip-da-vps
+```
+Banco: http://localhost:8000 (usuário e senha: `DASHBOARD_*` do `.env`).
+Evolution: http://localhost:8081/manager (chave: `EVOLUTION_API_KEY`).
+
+**Mudou o banco?** Rode o arquivo da pasta `supabase/migrations`:
+```bash
+./dc exec -T db psql -U postgres -h 127.0.0.1 -v ON_ERROR_STOP=1 -1 < ../supabase/migrations/ARQUIVO.sql
+```
+
+**Mudou uma Edge Function?** `git pull && ./dc restart functions`
+
+**Restaurar um backup:**
+```bash
+tar -xzf backups/zulan-DATA.tar.gz -C /opt/zulan
+./03-restaurar.sh --zerar /opt/zulan/zulan-DATA
+./dc up -d && ./verificar.sh && ./05-ligar-jobs.sh
+```
+O backup não inclui as sessões do WhatsApp (é só ler o QR de novo) nem o `.env`:
+**guarde uma cópia do `.env` no gerenciador de senhas.**
+
+**Atualizar o Supabase:** leia o `CHANGELOG.md` da pasta `docker` oficial, troque `SUPABASE_COMMIT`
+em `lib.sh`, faça backup e rode `./01-preparar.sh && ./dc up -d`. Teste antes num ensaio.
+
+## Já tem outro site na VPS
+
+Se o `00-checar.sh` disser que 80 ou 443 estão ocupadas, outro programa já cuida do HTTPS. **Pare
+aí:** nesse caso o Caddy do Zulan não sobe, e é o proxy existente que precisa encaminhar os
+domínios para `app:3000` e `kong:8000`. O ajuste depende de qual proxy é. Descubra com `docker ps` e
+`sudo ss -ltnp 'sport = :443'` e peça ao Claude para adaptar o compose. **Não** encaminhe a raiz
+da API: só `/auth/v1`, `/rest/v1`, `/realtime/v1` e `/storage/v1`, senão o painel do banco fica público.
+
+## Coisas que um dump comum perderia (os scripts já tratam)
+
+- **Permissões:** 67 funções são fechadas para visitantes. O banco novo as abriria sozinho; o
+  `sql/antes.sql` impede e o `verificar.sh` compara tudo com a origem.
+- **Fotos:** 32 registros guardam o endereço completo do Supabase Cloud. São reescritos.
+- **Endereço das Edge Functions:** estava fixo em 4 funções do banco. Agora vem do Vault
+  (`supabase/migrations/20261222_functions_base_url.sql`). **Não foi aplicada na nuvem**, e não
+  precisa: o `03-restaurar.sh` aplica na VPS.
+- **Fora do schema public:** 11 jobs, o gatilho que cria o perfil no cadastro, 3 políticas do Storage.
+- **Login:** as senhas continuam valendo, mas todo mundo precisa entrar de novo.
+
+## Achado à parte: atualização ao vivo desligada
+
+A publicação `supabase_realtime` está **sem nenhuma tabela** na nuvem, então a agenda e o sino não
+recebem atualização ao vivo hoje. A VPS vai nascer igual. É um conserto separado da migração.
+
+## Para o Claude que continuar daqui
+
+1. Leia este arquivo e `deploy/lib.sh`. Os scripts nunca rodaram com Docker: espere pequenos ajustes no ensaio.
+2. `deploy/.env`, `deploy/dumps` e `deploy/backups` têm segredos e dados pessoais: não mostre nem commite.
+3. Não aplique nada no projeto da nuvem sem o dono pedir.

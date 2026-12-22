@@ -1,0 +1,136 @@
+# O que o Zulan acrescenta ao compose oficial do Supabase.
+#
+# Não rode direto: use ./dc (junta os dois arquivos e o .env).
+#   ./dc ps · ./dc logs -f app · ./dc up -d
+#
+# Só o caddy publica porta para a internet. Porta publicada pelo Docker passa
+# por cima do ufw, então nada aqui pode usar "porta:porta" sem 127.0.0.1.
+
+services:
+  # ── Ajustes nos serviços do Supabase ─────────────────────────────────────
+  db:
+    volumes:
+      # Fora do clone do Supabase: atualizar o clone nunca encosta nos dados.
+      - ${DADOS_DIR}/db:/var/lib/postgresql/data
+
+  storage:
+    volumes:
+      - ${DADOS_DIR}/storage:/var/lib/storage
+
+  imgproxy:
+    volumes:
+      - ${DADOS_DIR}/storage:/var/lib/storage
+
+  auth:
+    environment:
+      # O GoTrue busca os modelos por HTTP; o caddy serve só dentro da rede.
+      GOTRUE_MAILER_TEMPLATES_CONFIRMATION: http://caddy:8090/confirm-signup.html
+      GOTRUE_MAILER_TEMPLATES_RECOVERY: http://caddy:8090/reset-password.html
+      GOTRUE_MAILER_SUBJECTS_CONFIRMATION: "Confirme seu e-mail — Zulan"
+      GOTRUE_MAILER_SUBJECTS_RECOVERY: "Redefinir sua senha — Zulan"
+
+  functions:
+    volumes:
+      - ${REPO_DIR}/supabase/functions/send-push:/home/deno/functions/send-push:ro
+      - ${REPO_DIR}/supabase/functions/send-whatsapp:/home/deno/functions/send-whatsapp:ro
+    environment:
+      FIREBASE_SERVICE_ACCOUNT_JSON: ${FIREBASE_SERVICE_ACCOUNT_JSON}
+      PUSH_WEBHOOK_SECRET: ${PUSH_WEBHOOK_SECRET}
+      WHATSAPP_WEBHOOK_SECRET: ${WHATSAPP_WEBHOOK_SECRET}
+      WHATSAPP_DRIVER: evolution
+      EVOLUTION_URL: http://evolution:8080
+      EVOLUTION_API_KEY: ${EVOLUTION_API_KEY}
+
+  # O app fala com o banco pela API; o pooler só abriria 5432/6543 na internet.
+  supavisor:
+    profiles: ["desligado"]
+
+  # ── Zulan ────────────────────────────────────────────────────────────────
+  app:
+    container_name: zulan-app
+    image: ${APP_IMAGE}
+    build:
+      context: ${REPO_DIR}
+      args:
+        NEXT_PUBLIC_SUPABASE_URL: https://${DOMINIO_API}
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${ANON_KEY}
+        NEXT_PUBLIC_SITE_URL: https://${DOMINIO_APP}
+        NEXT_PUBLIC_FIREBASE_API_KEY: ${NEXT_PUBLIC_FIREBASE_API_KEY}
+        NEXT_PUBLIC_FIREBASE_APP_ID: ${NEXT_PUBLIC_FIREBASE_APP_ID}
+        NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN}
+        NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID}
+        NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${NEXT_PUBLIC_FIREBASE_PROJECT_ID}
+        NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ${NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET}
+        NEXT_PUBLIC_FIREBASE_VAPID_KEY: ${NEXT_PUBLIC_FIREBASE_VAPID_KEY}
+    restart: unless-stopped
+    environment:
+      SUPABASE_SERVICE_ROLE_KEY: ${SERVICE_ROLE_KEY}
+      ASAAS_API_KEY: ${ASAAS_API_KEY}
+      ASAAS_BASE_URL: ${ASAAS_BASE_URL}
+      ASAAS_WEBHOOK_TOKEN: ${ASAAS_WEBHOOK_TOKEN}
+      EVOLUTION_URL: http://evolution:8080
+      EVOLUTION_API_KEY: ${EVOLUTION_API_KEY}
+      WHATSAPP_INBOUND_SECRET: ${WHATSAPP_INBOUND_SECRET}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/entrar').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+
+  evolution:
+    container_name: zulan-evolution
+    image: ${EVOLUTION_IMAGE}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    ports:
+      # Painel da Evolution só por túnel SSH.
+      - 127.0.0.1:8081:8080
+    environment:
+      SERVER_TYPE: http
+      SERVER_PORT: 8080
+      SERVER_URL: http://evolution:8080
+      AUTHENTICATION_API_KEY: ${EVOLUTION_API_KEY}
+      DATABASE_PROVIDER: postgresql
+      DATABASE_CONNECTION_URI: postgresql://evolution:${EVOLUTION_DB_PASSWORD}@db:5432/evolution?schema=evolution_api
+      DATABASE_CONNECTION_CLIENT_NAME: zulan
+      CACHE_REDIS_ENABLED: "true"
+      CACHE_REDIS_URI: redis://redis:6379/6
+      CACHE_REDIS_PREFIX_KEY: evolution
+      CACHE_LOCAL_ENABLED: "false"
+      DEL_INSTANCE: "false"
+      TELEMETRY_ENABLED: "false"
+      LOG_LEVEL: ERROR,WARN
+    volumes:
+      - ${DADOS_DIR}/evolution:/evolution/instances
+
+  redis:
+    container_name: zulan-redis
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - ${DADOS_DIR}/redis:/data
+
+  caddy:
+    container_name: zulan-caddy
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - ${CADDY_HTTP}:80
+      - ${CADDY_HTTPS}:443
+    environment:
+      ACME_EMAIL: ${ACME_EMAIL}
+      DOMINIO_APP: ${DOMINIO_APP}
+      DOMINIO_API: ${DOMINIO_API}
+      DOMINIO_REDIR: ${DOMINIO_REDIR:-http://redir.invalid}
+    volumes:
+      - ${REPO_DIR}/deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${REPO_DIR}/supabase/email-templates:/modelos:ro
+      - ${DADOS_DIR}/caddy:/data

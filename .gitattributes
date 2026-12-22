@@ -1,0 +1,5 @@
+# Rodam em Linux (VPS e containers): CRLF do Windows quebra shell e Docker.
+*.sh text eol=lf
+Dockerfile text eol=lf
+deploy/** text eol=lf
+.github/** text eol=lf

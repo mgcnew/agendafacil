@@ -1,0 +1,14 @@
+.git
+.github
+.claude
+.next
+.vercel
+.playwright-mcp
+node_modules
+coverage
+deploy
+docs
+supabase
+.env*
+*.tsbuildinfo
+npm-debug.log*
