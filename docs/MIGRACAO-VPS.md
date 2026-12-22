@@ -26,8 +26,9 @@ Só o Caddy fica aberto para a internet. O painel do banco e o da Evolution só 
 Junte num gerenciador de senhas. **Nada disto está no GitHub:**
 
 - [ ] **Acesso SSH à VPS** com um usuário que tenha `sudo`.
-- [ ] **`.env.local` desta máquina** (ou os valores em Vercel → Settings → Environment Variables).
-      Dele saem: Firebase (7 valores), OpenAI, DeepSeek e Asaas.
+- [ ] **Variáveis da Vercel** (Settings → Environment Variables): Firebase (7 valores), OpenAI,
+      DeepSeek e Asaas. Não conte com o `.env.local`: nele há chaves vazias. As marcadas como
+      "Sensitive" a Vercel não mostra; gere outra no próprio serviço.
 - [ ] **Asaas sandbox:** chave e token de webhook, para o ensaio.
 - [ ] **Resend:** uma API Key para o e-mail. Ver `supabase/email-templates/SETUP-SMTP.md`.
 - [ ] **Firebase:** o JSON da conta de serviço (Configurações do projeto → Contas de serviço).
