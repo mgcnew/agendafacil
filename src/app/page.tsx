@@ -21,7 +21,7 @@ export const metadata: Metadata = {
   title:
     "Sistema de agendamento online com IA para salões de beleza e barbearias",
   description:
-    "Zulan é a gestão completa do salão e da barbearia: agenda online com link para clientes, confirmação automática, caixa, comissões, estoque e clientes — com IA que recupera quem sumiu. Teste 14 dias grátis, sem cartão.",
+    "Zulan é a gestão completa do salão e da barbearia: agenda online com link para clientes, confirmação automática, caixa, comissões, estoque e clientes. E chama de volta quem sumiu. Teste 14 dias grátis, sem cartão.",
   alternates: { canonical: "/" },
 };
 

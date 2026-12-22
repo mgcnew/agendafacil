@@ -19,8 +19,8 @@ export function Hero() {
             </h1>
             <p className="mt-6 text-lg sm:text-xl text-muted-foreground leading-relaxed max-w-[34rem]">
               Agenda online, caixa, comissões, estoque e clientes para{" "}
-              <strong className="font-semibold text-foreground">salão de beleza e barbearia</strong>{" "}
-              — com uma IA que confirma horário e chama de volta quem sumiu.
+              <strong className="font-semibold text-foreground">salão de beleza e barbearia</strong>.
+              Confirma horário e chama de volta quem sumiu, pelo WhatsApp.
             </p>
 
             <div className="mt-9 flex flex-col sm:flex-row gap-3">
