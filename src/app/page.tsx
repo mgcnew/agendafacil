@@ -12,6 +12,8 @@ import { StickyCTA } from "@/components/landing/StickyCTA";
 import { figtree } from "@/components/landing/fonts";
 import { ArrowRight, Check, Plus, Star } from "@phosphor-icons/react/dist/ssr";
 import { SITE_URL } from "@/lib/siteUrl";
+import { TRIAL_DAYS } from "@/lib/demoLead";
+import { cn } from "@/lib/utils";
 
 // SEO específico da home — sobrescreve o default do layout com foco nas
 // buscas que a dona de salão/barbearia faz no Google.
@@ -19,7 +21,7 @@ export const metadata: Metadata = {
   title:
     "Sistema de agendamento online com IA para salões de beleza e barbearias",
   description:
-    "Zulan é a gestão completa do salão e da barbearia: agenda online com link para clientes, confirmação automática, caixa, comissões, estoque e clientes — com IA que recupera quem sumiu. Entre na demonstração e veja o sistema por dentro, sem cadastro.",
+    "Zulan é a gestão completa do salão e da barbearia: agenda online com link para clientes, confirmação automática, caixa, comissões, estoque e clientes — com IA que recupera quem sumiu. Teste 14 dias grátis, sem cartão.",
   alternates: { canonical: "/" },
 };
 
@@ -93,7 +95,8 @@ const OBJECTIONS: {
   {
     title: "E se eu precisar de ajuda?",
     answer:
-      "Suporte por WhatsApp e central de ajuda com tutoriais em vídeo. Você não fica sozinha em nenhum momento do processo.",
+      "Escreva para contato@agendefacil.com.br contando o que aconteceu, e a gente te ajuda por lá.",
+    link: { label: "Escrever para o suporte", href: "mailto:contato@agendefacil.com.br" },
   },
   {
     title: "Tem contrato de fidelidade?",
@@ -277,7 +280,7 @@ export default function Home() {
           <div className="mx-auto max-w-7xl rounded-[2rem] bg-[var(--ink-band)] text-white px-6 py-16 sm:px-14 sm:py-20 grid lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] gap-10 items-center">
             <div>
               <h2 id="demo-titulo" className="font-display font-extrabold text-3xl sm:text-5xl tracking-[-0.03em] text-balance">
-                Entre num salão de verdade. Sem cadastro.
+                Entre no sistema funcionando. Sem cadastro.
               </h2>
               <p className="mt-4 text-lg text-white/75 max-w-xl leading-relaxed">
                 Um painel de demonstração com agenda, caixa e comissões já
@@ -303,18 +306,28 @@ export default function Home() {
                 Planos simples. Sem fidelidade.
               </h2>
               <p className="mt-4 text-lg text-muted-foreground">
-                Mensal, sem cartão para testar, cancele quando quiser.
+                Teste {TRIAL_DAYS} dias grátis, sem cartão. Depois é mensal, e você
+                cancela quando quiser.
               </p>
             </div>
 
-            <div className="mt-10 grid gap-5 md:grid-cols-2 max-w-4xl">
+            {/* O Pro ocupa mais espaço e vem na tinta da marca: é o sistema
+                inteiro que a página acabou de mostrar. */}
+            <div className="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)]">
               {PLAN_CARDS.map((card) => {
                 const plan = PLANS[card.id];
                 const soon = !!plan.comingSoon;
+                const destaque = card.id === "pro";
+                const suave = destaque ? "text-white/75" : "text-muted-foreground";
                 return (
                   <div
                     key={plan.id}
-                    className="flex flex-col rounded-[var(--radius-media)] border border-border bg-card p-7"
+                    className={cn(
+                      "flex flex-col rounded-[var(--radius-media)] border p-7 sm:p-9",
+                      destaque
+                        ? "border-transparent bg-[var(--ink-band)] text-white"
+                        : "border-border bg-card",
+                    )}
                   >
                     <div className="flex items-center justify-between gap-3">
                       <h3 className="font-display text-2xl font-extrabold tracking-[-0.02em]">{plan.name}</h3>
@@ -324,20 +337,32 @@ export default function Home() {
                         </span>
                       )}
                     </div>
-                    <p className="mt-1 text-sm font-semibold text-[var(--brand)]">{card.role}</p>
-                    <p className="mt-3 text-muted-foreground min-h-[3rem]">{card.pitch}</p>
+                    <p className={cn("mt-1 text-sm font-semibold", destaque ? "text-white" : "text-[var(--brand)]")}>
+                      {card.role}
+                    </p>
+                    <p className={cn("mt-3", suave)}>{card.pitch}</p>
 
                     <p className="mt-6 flex items-baseline gap-1.5">
-                      <span className="font-display text-4xl font-extrabold tracking-[-0.03em] tabular-nums">
+                      <span className="font-display text-4xl sm:text-5xl font-extrabold tracking-[-0.03em] tabular-nums">
                         {priceLabel(plan.value)}
                       </span>
-                      <span className="text-muted-foreground">/mês</span>
+                      <span className={suave}>/mês</span>
                     </p>
+                    <p className={cn("mt-2 text-sm", suave)}>Depois dos {TRIAL_DAYS} dias grátis.</p>
 
-                    <ul className="mt-6 space-y-3 flex-1 border-t border-border pt-6">
+                    <ul
+                      className={cn(
+                        "mt-6 grid content-start gap-x-8 gap-y-3 flex-1 border-t pt-6",
+                        destaque ? "border-white/15 lg:grid-cols-2" : "border-border",
+                      )}
+                    >
                       {card.features.map((f) => (
                         <li key={f} className="flex items-start gap-2.5">
-                          <Check className="mt-1 h-4 w-4 shrink-0 text-[var(--brand)]" weight="bold" />
+                          <Check
+                            aria-hidden
+                            className={cn("mt-1 h-4 w-4 shrink-0", destaque ? "text-white" : "text-[var(--brand)]")}
+                            weight="bold"
+                          />
                           <span>{f}</span>
                         </li>
                       ))}
@@ -353,7 +378,7 @@ export default function Home() {
                         // aqui já decidiu, e cai no checkout com ele marcado.
                         <Link
                           href={`/criar-salao?plano=${plan.id}`}
-                          className={`zl-btn w-full ${card.id === "pro" ? "zl-btn-dark" : "zl-btn-line"}`}
+                          className={cn("zl-btn w-full", destaque ? "zl-btn-light" : "zl-btn-line")}
                         >
                           Criar meu salão
                         </Link>
@@ -407,7 +432,14 @@ export default function Home() {
                 Perguntas frequentes
               </h2>
               <p className="mt-4 text-lg text-muted-foreground max-w-sm">
-                Não achou a sua? Fale com a gente pelo WhatsApp de suporte.
+                Não achou a sua? Escreva para{" "}
+                <a
+                  href="mailto:contato@agendefacil.com.br"
+                  className="font-semibold text-[var(--brand)] hover:underline"
+                >
+                  contato@agendefacil.com.br
+                </a>
+                .
               </p>
             </div>
             <div className="border-t border-border">
@@ -442,7 +474,7 @@ export default function Home() {
                 Seu salão inteiro, num lugar só. A partir de hoje.
               </h2>
               <p className="mt-5 text-lg text-muted-foreground">
-                Sem cartão para testar · Cancele quando quiser
+                {TRIAL_DAYS} dias grátis · Sem cartão · Cancele quando quiser
               </p>
               <div className="mt-9 flex flex-col sm:flex-row justify-center gap-3">
                 <Link href="/criar-salao" className="zl-btn zl-btn-dark">

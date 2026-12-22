@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, Check } from "@phosphor-icons/react/dist/ssr";
+import { TRIAL_DAYS } from "@/lib/demoLead";
 import { HeroMotion } from "./HeroMotion";
 
 /**
@@ -32,7 +33,7 @@ export function Hero() {
             </div>
 
             <ul className="mt-7 flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">
-              {["Sem cartão para testar", "Demonstração sem cadastro", "Cancele quando quiser"].map((t) => (
+              {[`${TRIAL_DAYS} dias grátis`, "Sem cartão", "Cancele quando quiser"].map((t) => (
                 <li key={t} className="flex items-center gap-2">
                   <Check className="h-4 w-4 shrink-0 text-[var(--brand)]" weight="bold" />
                   {t}

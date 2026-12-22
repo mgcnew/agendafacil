@@ -3,6 +3,7 @@
 import { useState } from "react";
 import {
   ArrowRight,
+  ArrowUUpLeft,
   ChatCircleSlash,
   Check,
   Clock,
@@ -12,8 +13,11 @@ import {
   Users,
 } from "@phosphor-icons/react/dist/ssr";
 import type { Icon as PhosphorIcon } from "@phosphor-icons/react";
+import { ModuleMock, type ModuloId } from "./ModuleMocks";
 
 type Item = {
+  /** Qual miniatura de tela acompanha o texto */
+  id: ModuloId;
   /** Nome curto do módulo — rótulo da lista */
   name: string;
   q: string;
@@ -25,6 +29,7 @@ type Item = {
 
 const ITEMS: Item[] = [
   {
+    id: "agenda",
     name: "Agenda e link",
     q: "Sua cliente ainda agenda pelo WhatsApp?",
     a: "Com o Zulan, cada salão tem um link único. A cliente abre, escolhe serviço, profissional e horário disponível — sem precisar te chamar no WhatsApp. Sua agenda fica sempre organizada, sem mensagem no meio da madrugada.",
@@ -32,6 +37,7 @@ const ITEMS: Item[] = [
     icon: ChatCircleSlash,
   },
   {
+    id: "confirmacao",
     name: "Confirmação",
     q: "Quanto tempo gasta confirmando agendamento?",
     a: "Zero. A confirmação sai automática assim que a cliente agenda. Você só abre a agenda e vê tudo organizado — sem precisar digitar uma linha sequer. Mais tempo para atender, menos tempo no celular.",
@@ -39,6 +45,7 @@ const ITEMS: Item[] = [
     icon: Clock,
   },
   {
+    id: "caixa",
     name: "Caixa e comissões",
     q: "Sabe exatamente quanto cada profissional produziu?",
     a: "Cada serviço já carrega a comissão configurada. No fechamento do dia, o sistema calcula tudo automaticamente — sem planilha, sem discussão, sem erro. Sua equipe confia nos números porque são automáticos.",
@@ -46,6 +53,7 @@ const ITEMS: Item[] = [
     icon: Percent,
   },
   {
+    id: "estoque",
     name: "Estoque",
     q: "Controla o estoque sem anotar num caderno?",
     a: "O sistema baixa os produtos usados em cada serviço automaticamente. Emite alerta quando o estoque mínimo é atingido, antes de acabar na hora errada. Chega de ser pego de surpresa durante o atendimento.",
@@ -53,6 +61,7 @@ const ITEMS: Item[] = [
     icon: Stack,
   },
   {
+    id: "clientes",
     name: "Clientes",
     q: "Sabe o histórico completo de cada cliente?",
     a: "Ficha completa com todos os serviços realizados, preferências, anamnese e alertas de saúde. Tudo acessível em segundos — antes mesmo de ela sentar na cadeira. Atendimento personalizado sem depender da memória.",
@@ -60,6 +69,15 @@ const ITEMS: Item[] = [
     icon: Users,
   },
   {
+    id: "recuperar",
+    name: "Recuperar clientes",
+    q: "Sabe quem sumiu do seu salão?",
+    a: "O Zulan separa quem faltou, quem cancelou e quem não volta há um tempo, e aponta por quem começar. A mensagem já vem escrita, com o link para marcar de novo: você só toca em Chamar.",
+    win: "Quem sumiu recebe um convite para voltar.",
+    icon: ArrowUUpLeft,
+  },
+  {
+    id: "equipe",
     name: "Equipe e permissões",
     q: "Sua equipe vê o que precisa — e só o que precisa?",
     a: "Permissões por cargo. A recepcionista vê a agenda, o gerente acessa o caixa, e a profissional só enxerga seus próprios atendimentos. Controle total sem complicar a rotina de ninguém.",
@@ -71,17 +89,18 @@ const ITEMS: Item[] = [
 /** Painel do módulo selecionado — reanima a cada troca (key). */
 function Detail({ item, animate }: { item: Item; animate: boolean }) {
   return (
-    <div className={`${animate ? "zl-swap" : ""} rounded-[var(--radius-media)] bg-background p-7 sm:p-10`}>
+    <div className={`${animate ? "zl-swap" : ""} rounded-[var(--radius-media)] bg-background p-6 sm:p-10 lg:flex lg:flex-col lg:min-h-[40rem]`}>
       <h3 className="font-display font-bold text-2xl sm:text-[2rem] leading-tight tracking-[-0.02em] text-balance">
         {item.q}
       </h3>
       <p className="mt-4 text-base sm:text-lg leading-relaxed text-muted-foreground max-w-[60ch]">
         {item.a}
       </p>
-      <p className="mt-8 inline-flex items-center gap-3 rounded-full bg-background px-4 py-2.5 font-semibold">
-        <Check className="h-4 w-4 shrink-0 text-[var(--brand)]" weight="bold" />
+      <p className="mt-5 flex items-start gap-2.5 font-semibold">
+        <Check aria-hidden className="mt-1 h-4 w-4 shrink-0 text-[var(--brand)]" weight="bold" />
         {item.win}
       </p>
+      <ModuleMock id={item.id} />
     </div>
   );
 }
