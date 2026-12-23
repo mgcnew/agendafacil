@@ -40,12 +40,10 @@ Os segredos da VPS já estão nela, em `/opt/zulan/app/deploy/.env`. Não precis
 
 ## O que falta, na ordem
 
-### 1. E-mail (Resend) — paramos aqui
-- [x] Chave `zulan-vps` criada, aceita pelo Resend e em uso na VPS
-- [ ] Testar "Esqueci a senha" em https://teste.zulan.com.br/entrar com o próprio e-mail. A senha nova
-      vale só no teste. Se não chegar: `./dc logs --tail 50 auth` e o histórico em https://resend.com/emails
+### 1. E-mail (Resend) — pronto
+- [x] Chave `zulan-vps` em uso na VPS; "Esqueci a senha" testado: o e-mail chega e o link abre a tela certa
 
-### 2. Notificações (Firebase)
+### 2. Notificações (Firebase) — próximo passo
 - [ ] Copiar da Vercel os 7 valores `NEXT_PUBLIC_FIREBASE_*` para o `.env`
 - [ ] Gerar o JSON da conta de serviço e pôr em `FIREBASE_SERVICE_ACCOUNT_JSON`, em uma linha
 - [ ] Remontar o site (os `NEXT_PUBLIC_*` entram na montagem) e recriar `functions`
@@ -87,6 +85,10 @@ Hoje os acessos passam pelo Caddy do outro sistema, por uma ligação temporári
 - **Preço diferente na página inicial:** a coloração aparece a R$ 120 no topo e a R$ 180 na nova seção.
 - **Desempenho na VPS:** o login usa HS256 e a lista de chaves públicas vem vazia, então
   `src/lib/supabase/jwks.ts` a busca de novo a cada acesso. Funciona, só gasta uma ida a mais.
+
+- **Site URL do Supabase da nuvem:** ainda é `https://agendafacil-chi.vercel.app`. Trocar por
+  `https://zulan.com.br` em Authentication → URL Configuration. Pedidos feitos em `localhost` usam a
+  produção e caem na página inicial: teste sempre em `teste.zulan.com.br`.
 
 ## Se algo sair do lugar
 
