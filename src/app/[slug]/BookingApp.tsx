@@ -16,6 +16,7 @@ import { ConquistasLista, conquistasNovas, type ConquistasResposta } from "@/com
 import { TimeSlots } from "@/components/TimeSlots";
 import { formatBRL, formatServicePrice, formatDuration, formatDateLong } from "@/lib/utils";
 import type { Json } from "@/lib/database.types";
+import { capaUrl } from "@/lib/capa";
 import {
   EMPTY_ANAMNESIS,
   computeAlertSummary,
@@ -53,6 +54,7 @@ type Salon = {
   slug: string;
   niche: string;
   logo_url: string | null;
+  theme?: Json | null;
   address: string | null;
   phone: string | null;
   instagram?: string | null;
@@ -1147,12 +1149,24 @@ export function BookingApp({ salon }: { salon: Salon }) {
   }
 
   /* ---------------- render ---------------- */
+  const capa = capaUrl(salon.theme);
   return (
     <div className="max-w-xl mx-auto px-4 pb-40">
+      {/* Capa: inteira na chegada; nos passos seguintes encolhe, para o que a
+          cliente precisa tocar continuar no alto da tela. */}
+      {capa && step !== "done" && step !== "waitlist_done" && (
+        <div
+          className={`relative -mx-4 overflow-hidden bg-muted transition-[height] duration-500 motion-reduce:transition-none sm:mx-0 sm:mt-4 sm:rounded-[var(--radius)] ${
+            step === "services" ? "h-44 sm:h-56" : "h-24 sm:h-28"
+          }`}
+        >
+          <NextImage src={capa} alt="" fill preload sizes="(max-width: 640px) 100vw, 576px" className="object-cover" />
+        </div>
+      )}
       {/* Cabeçalho: quem chega pelo link precisa saber em que salão está
           antes de escolher qualquer coisa. Antes a identidade só aparecia na
           revisão final — a cliente montava o pedido sem ver de quem era. */}
-      <header className="pt-5 pb-5">
+      <header className={capa ? "relative -mx-4 -mt-6 rounded-t-3xl bg-background px-4 pt-5 pb-5 sm:mx-0 sm:px-0 sm:mt-0 sm:rounded-none" : "pt-5 pb-5"}>
         <div className="flex items-center gap-3.5">
           {salon.logo_url ? (
             <NextImage

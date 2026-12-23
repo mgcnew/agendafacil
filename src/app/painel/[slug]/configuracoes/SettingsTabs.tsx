@@ -12,7 +12,8 @@ import type { Tables } from "@/lib/database.types";
 import { HoursManager } from "../horarios/HoursManager";
 import { onlyDigits, formatCep, isValidCep } from "@/lib/cep";
 import { lookupCepAction } from "./cepActions";
-import { uploadLogo, removeLogo } from "./actions";
+import { uploadLogo, removeLogo, uploadCapa, removeCapa } from "./actions";
+import { capaUrl } from "@/lib/capa";
 import { PushNotificationsCard } from "./PushNotificationsCard";
 import { BiometricCard } from "@/components/auth/BiometricCard";
 import { SubscribePanel } from "../assinatura/SubscribePanel";
@@ -782,7 +783,10 @@ function EstablishmentPanel({
           )}
         </Card>
 
-        <LogoCard salon={salon} canEdit={canEdit} />
+        <div className="space-y-5">
+          <ImagemCard tipo="logo" salon={salon} canEdit={canEdit} />
+          <ImagemCard tipo="capa" salon={salon} canEdit={canEdit} />
+        </div>
       </div>
 
       {/* Redes sociais — card próprio, e não mais um campo solto em "Dados do
@@ -1152,7 +1156,7 @@ function LinkCard({
   );
 }
 
-/* ───────────────────────────── Logo ──────────────────────────── */
+/* ───────────────────────── Logo e capa ───────────────────────── */
 
 const MAX_LOGO_BYTES = 15 * 1024 * 1024; // 15 MB (arquivo original; comprimimos antes de enviar)
 
@@ -1161,7 +1165,7 @@ const MAX_LOGO_BYTES = 15 * 1024 * 1024; // 15 MB (arquivo original; comprimimos
  * para WebP — reduz fotos de celular de vários MB para dezenas de KB, preservando
  * a transparência da logo. Se algo falhar, devolve o arquivo original.
  */
-async function compressImage(file: File, maxDim = 512, quality = 0.9): Promise<File> {
+async function compressImage(file: File, maxDim = 512, quality = 0.9, foto = false): Promise<File> {
   try {
     const dataUrl: string = await new Promise((res, rej) => {
       const r = new FileReader();
@@ -1190,9 +1194,14 @@ async function compressImage(file: File, maxDim = 512, quality = 0.9): Promise<F
     if (!ctx) return file;
     ctx.drawImage(img, 0, 0, width, height);
 
-    const blob: Blob | null = await new Promise((res) =>
+    let blob: Blob | null = await new Promise((res) =>
       canvas.toBlob(res, "image/webp", quality),
     );
+    // O Safari não gera WebP e devolve PNG, que numa foto grande passa do limite.
+    if (foto && blob?.type !== "image/webp") {
+      blob = await new Promise((res) => canvas.toBlob(res, "image/jpeg", quality));
+      if (blob) return new File([blob], "capa.jpg", { type: "image/jpeg" });
+    }
     if (!blob) return file; // navegador sem WebP no canvas → usa o original
     const base = file.name.replace(/\.[^.]+$/, "");
     return new File([blob], `${base}.webp`, { type: "image/webp" });
@@ -1201,16 +1210,44 @@ async function compressImage(file: File, maxDim = 512, quality = 0.9): Promise<F
   }
 }
 
-function LogoCard({
+const IMAGENS = {
+  logo: {
+    titulo: "Logo",
+    texto: "Aparece no seu link de agendamento. Otimizamos a imagem automaticamente.",
+    alt: "Logo do salão",
+    enviar: "Enviar logo",
+    trocar: "Trocar logo",
+    url: (s: Tables<"salons">) => s.logo_url,
+    comprimir: (f: File) => compressImage(f),
+    upload: uploadLogo,
+    remover: removeLogo,
+  },
+  capa: {
+    titulo: "Foto de capa",
+    texto: "Abre o seu link de agendamento. Use uma foto deitada do salão ou de um trabalho seu.",
+    alt: "Foto de capa do salão",
+    enviar: "Enviar capa",
+    trocar: "Trocar capa",
+    url: (s: Tables<"salons">) => capaUrl(s.theme),
+    comprimir: (f: File) => compressImage(f, 1600, 0.82, true),
+    upload: uploadCapa,
+    remover: removeCapa,
+  },
+};
+
+function ImagemCard({
+  tipo,
   salon,
   canEdit,
 }: {
+  tipo: keyof typeof IMAGENS;
   salon: Tables<"salons">;
   canEdit: boolean;
 }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [logoUrl, setLogoUrl] = useState<string | null>(salon.logo_url);
+  const img = IMAGENS[tipo];
+  const [url, setUrl] = useState<string | null>(img.url(salon));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -1231,16 +1268,16 @@ function LogoCard({
     setBusy(true);
     setError(null);
     try {
-      const compressed = await compressImage(file);
+      const compressed = await img.comprimir(file);
       const fd = new FormData();
       fd.append("file", compressed);
-      const res = await uploadLogo(salon.slug, fd);
+      const res = await img.upload(salon.slug, fd);
       setBusy(false);
       if ("error" in res) {
         setError(res.error);
         return;
       }
-      setLogoUrl(res.url);
+      setUrl(res.url);
       router.refresh();
     } catch {
       setBusy(false);
@@ -1251,30 +1288,30 @@ function LogoCard({
   async function remove() {
     setBusy(true);
     setError(null);
-    const res = await removeLogo(salon.slug);
+    const res = await img.remover(salon.slug);
     setBusy(false);
     if ("error" in res) {
       setError(res.error);
       return;
     }
-    setLogoUrl(null);
+    setUrl(null);
     router.refresh();
   }
 
   return (
     <Card className="p-6">
       <h2 className="font-display font-semibold flex items-center gap-2">
-        <ImageIcon className="h-5 w-5 text-primary" /> Logo
+        <ImageIcon className="h-5 w-5 text-primary" /> {img.titulo}
       </h2>
       <p className="text-xs text-muted-foreground mt-1">
-        Aparece no seu link de agendamento. Otimizamos a imagem automaticamente.
+        {img.texto}
       </p>
 
-      <div className="mt-4 flex items-center gap-4">
-        <div className="grid place-items-center h-16 w-16 shrink-0 overflow-hidden rounded-[var(--radius)] border border-border bg-secondary">
-          {logoUrl ? (
+      <div className="mt-4 flex flex-wrap items-center gap-4">
+        <div className={`grid place-items-center h-16 ${tipo === "capa" ? "w-36" : "w-16"} shrink-0 overflow-hidden rounded-[var(--radius)] border border-border bg-secondary`}>
+          {url ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={logoUrl} alt="Logo do salão" className="h-full w-full object-cover" />
+            <img src={url} alt={img.alt} className="h-full w-full object-cover" />
           ) : (
             <ImageIcon className="h-6 w-6 text-muted-foreground" />
           )}
@@ -1300,9 +1337,9 @@ function LogoCard({
               ) : (
                 <UploadSimple className="h-4 w-4" />
               )}
-              {logoUrl ? "Trocar logo" : "Enviar logo"}
+              {url ? img.trocar : img.enviar}
             </Button>
-            {logoUrl && (
+            {url && (
               <button
                 type="button"
                 onClick={remove}
