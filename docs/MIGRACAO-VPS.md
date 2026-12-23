@@ -1,9 +1,7 @@
 # Migração para a VPS — roteiro
 
-> **Situação em 22/12/2026:** arquivos e scripts prontos na branch `infra/vps`. Nada foi
-> executado na VPS, e a produção continua na Vercel + Supabase Cloud.
-> **Ainda não testado com Docker:** a máquina onde isto foi escrito não tem Docker. O ensaio
-> (Parte 2) é o primeiro teste de verdade e não encosta na produção.
+> **Situação em 23/12/2026:** ensaio no ar em https://teste.zulan.com.br; a produção continua na
+> Vercel + Supabase Cloud. O que já foi feito e o que falta: [CONTINUAR-VPS.md](CONTINUAR-VPS.md).
 
 Tudo roda **na VPS**, por SSH. O computador que você usar só precisa de um terminal.
 
@@ -32,7 +30,7 @@ Junte num gerenciador de senhas. **Nada disto está no GitHub:**
 - [ ] **Asaas sandbox:** chave e token de webhook, para o ensaio.
 - [ ] **Resend:** uma API Key para o e-mail. Ver `supabase/email-templates/SETUP-SMTP.md`.
 - [ ] **Firebase:** o JSON da conta de serviço (Configurações do projeto → Contas de serviço).
-- [ ] **Senha do banco do Supabase.** Se não lembrar, crie outra em Project Settings → Database.
+- [ ] **Senha do banco do Supabase.** Se não lembrar, crie outra em Database → Settings.
       O app não usa essa senha, então trocar não derruba nada.
 - [ ] **Acesso ao DNS** de `zulan.com.br` (Hostinger).
 - [ ] **Backup:** uma conta de armazenamento externo (Cloudflare R2, Backblaze ou S3).
@@ -192,14 +190,6 @@ O backup não inclui as sessões do WhatsApp (é só ler o QR de novo) nem o `.e
 **Atualizar o Supabase:** leia o `CHANGELOG.md` da pasta `docker` oficial, troque `SUPABASE_COMMIT`
 em `lib.sh`, faça backup e rode `./01-preparar.sh && ./dc up -d`. Teste antes num ensaio.
 
-## Já tem outro site na VPS
-
-Se o `00-checar.sh` disser que 80 ou 443 estão ocupadas, outro programa já cuida do HTTPS. **Pare
-aí:** nesse caso o Caddy do Zulan não sobe, e é o proxy existente que precisa encaminhar os
-domínios para `app:3000` e `kong:8000`. O ajuste depende de qual proxy é. Descubra com `docker ps` e
-`sudo ss -ltnp 'sport = :443'` e peça ao Claude para adaptar o compose. **Não** encaminhe a raiz
-da API: só `/auth/v1`, `/rest/v1`, `/realtime/v1` e `/storage/v1`, senão o painel do banco fica público.
-
 ## Coisas que um dump comum perderia (os scripts já tratam)
 
 - **Permissões:** 67 funções são fechadas para visitantes. O banco novo as abriria sozinho; o
@@ -218,7 +208,7 @@ recebem atualização ao vivo hoje. A VPS vai nascer igual. É um conserto separ
 
 ## Para o Claude que continuar daqui
 
-1. Leia este arquivo e `deploy/lib.sh`. Os scripts nunca rodaram com Docker: espere pequenos ajustes no ensaio.
+1. Leia este arquivo e `deploy/lib.sh`. Veja também o [CONTINUAR-VPS.md](CONTINUAR-VPS.md).
 2. `deploy/.env`, `deploy/dumps` e `deploy/backups` têm segredos e dados pessoais: não mostre nem commite.
 3. Não aplique nada no projeto da nuvem sem o dono pedir.
 
