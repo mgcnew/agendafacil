@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import Image from "next/image";
 import { JsonLd } from "@/components/InlineScript";
 import { PLANS, priceLabel, SUBSCRIBABLE_PLANS } from "@/lib/plans";
 import { Hero } from "@/components/landing/Hero";
 import { NicheStage } from "@/components/landing/NicheStage";
+import { StepsPhone } from "@/components/landing/StepsPhone";
 import { SiteHeader } from "@/components/landing/SiteHeader";
 import { SiteFooter } from "@/components/landing/SiteFooter";
 import { BenefitsQA } from "@/components/landing/BenefitsQA";
@@ -185,21 +185,6 @@ function StructuredData() {
 
 // ── Página ─────────────────────────────────────────────────────────────────
 
-const STEPS = [
-  {
-    title: "Cadastre o salão",
-    text: "Serviços, preços, duração e equipe. Pronto, o salão está no ar.",
-  },
-  {
-    title: "Compartilhe seu link",
-    text: "No WhatsApp, no Instagram, na bio. A cliente escolhe serviço, profissional e horário livre.",
-  },
-  {
-    title: "Atenda. O resto anda.",
-    text: "Confirmação, lembrete, caixa e comissão acontecem enquanto você está na cadeira.",
-  },
-];
-
 export default function Home() {
   return (
     <div className={`zl ${figtree.variable} flex flex-col min-h-full overflow-x-clip pb-20 sm:pb-0`}>
@@ -236,43 +221,7 @@ export default function Home() {
 
         {/* ── COMO FUNCIONA ────────────────────────────────────────────── */}
         <section id="como-funciona" aria-labelledby="passos-titulo" className="py-16 sm:py-24 scroll-mt-16">
-          <div className="mx-auto max-w-7xl px-5 sm:px-8 grid lg:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)] gap-12 lg:gap-20 items-center">
-            <div>
-              <h2 id="passos-titulo" className="font-display font-extrabold text-3xl sm:text-5xl tracking-[-0.03em] text-balance">
-                Do cadastro à agenda cheia em três passos.
-              </h2>
-              <ol className="mt-10 space-y-8">
-                {STEPS.map((s, i) => (
-                  <li key={s.title} className="grid grid-cols-[2.75rem_1fr] gap-5">
-                    <span className="grid place-items-center h-11 w-11 rounded-full bg-foreground text-background font-display font-bold tabular-nums">
-                      {i + 1}
-                    </span>
-                    <div>
-                      <h3 className="font-display font-bold text-xl tracking-[-0.01em]">{s.title}</h3>
-                      <p className="mt-1.5 text-muted-foreground leading-relaxed max-w-md">{s.text}</p>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            </div>
-
-            <div className="relative mx-auto w-full max-w-[340px]">
-              <div className="rounded-[2.6rem] bg-[#0d1014] p-2.5 shadow-[var(--shadow-media)]">
-                <div className="relative overflow-hidden rounded-[2.1rem] bg-white" style={{ aspectRatio: "390 / 800" }}>
-                  <Image
-                    src="/showcase-booking.png"
-                    alt="Link de agendamento do salão aberto no celular da cliente"
-                    fill
-                    sizes="340px"
-                    className="object-cover object-top"
-                  />
-                </div>
-              </div>
-              <p className="mt-4 text-center text-sm text-muted-foreground">
-                O que a sua cliente vê ao abrir o seu link.
-              </p>
-            </div>
-          </div>
+          <StepsPhone />
         </section>
 
         {/* ── DEMONSTRAÇÃO ─────────────────────────────────────────────── */}

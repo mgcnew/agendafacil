@@ -1,0 +1,25 @@
+/* Celular do "Como funciona" (ver StepsPhone.tsx). As telas ocupam o mesmo
+   lugar e deslizam para o lado, como a navegação de um aplicativo. */
+.tela {
+  position: absolute;
+  inset: 0;
+  background: var(--background);
+  color: var(--foreground);
+  transition: transform .6s cubic-bezier(0.7, 0, 0.15, 1), visibility 0s .6s;
+  visibility: hidden;
+}
+.tela[data-lado="antes"] { transform: translateX(-100%); }
+.tela[data-lado="depois"] { transform: translateX(100%); }
+.tela[data-lado="ativa"] {
+  visibility: visible;
+  transition-delay: 0s;
+}
+.titulo {
+  font-family: var(--font-display);
+  font-weight: var(--display-weight);
+  letter-spacing: var(--display-tracking);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tela { transition: none; }
+}
