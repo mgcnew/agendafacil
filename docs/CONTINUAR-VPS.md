@@ -41,11 +41,9 @@ Os segredos da VPS já estão nela, em `/opt/zulan/app/deploy/.env`. Não precis
 ## O que falta, na ordem
 
 ### 1. E-mail (Resend) — paramos aqui
-Só falta a chave; host, remetente e modelos já estão configurados.
-- [ ] Em https://resend.com/api-keys, criar `zulan-vps` com *Sending access* e domínio `zulan.com.br`.
-      Não apagar as outras chaves: a produção pode estar usando uma delas.
-- [ ] Na VPS, preencher `SMTP_PASS=` no `.env` e rodar `./dc up -d --no-deps auth`
-- [ ] Testar "Esqueci a senha" com o próprio e-mail. A senha nova vale só no teste.
+- [x] Chave `zulan-vps` criada, aceita pelo Resend e em uso na VPS
+- [ ] Testar "Esqueci a senha" em https://teste.zulan.com.br/entrar com o próprio e-mail. A senha nova
+      vale só no teste. Se não chegar: `./dc logs --tail 50 auth` e o histórico em https://resend.com/emails
 
 ### 2. Notificações (Firebase)
 - [ ] Copiar da Vercel os 7 valores `NEXT_PUBLIC_FIREBASE_*` para o `.env`
