@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { origemPublica } from "@/lib/origem";
 
 /**
  * Callback de autenticação (PKCE).
@@ -12,7 +13,8 @@ import { createClient } from "@/lib/supabase/server";
  * "senha incorreta" pós-confirmação e do reset de senha que não funcionava.
  */
 export async function GET(request: Request) {
-  const { searchParams, origin } = new URL(request.url);
+  const { searchParams } = new URL(request.url);
+  const origin = origemPublica(request);
   const code = searchParams.get("code");
   const next = searchParams.get("next") ?? "/painel";
   const type = searchParams.get("type"); // "recovery" em redefinição de senha

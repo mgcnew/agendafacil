@@ -14,6 +14,7 @@ import {
 import type { Niche } from "@/lib/themes";
 import { ALL_COLOR_VARIANTS } from "@/lib/themes";
 import { DIVULGACAO_DISPONIVEL } from "@/lib/plans";
+import { origemPublica } from "@/lib/origem";
 
 export const dynamic = "force-dynamic";
 
@@ -108,7 +109,7 @@ export async function POST(req: Request) {
     serviceName,
     price,
     discount,
-    bookingUrl: `${new URL(req.url).origin}/${slug}`,
+    bookingUrl: `${origemPublica(req)}/${slug}`,
   });
 
   // Salão demo nunca dispara geração paga — sempre cai no stub abaixo.

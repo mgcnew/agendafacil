@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { origemPublica } from "@/lib/origem";
 
 /**
  * Demo em 1 clique. Cria uma sessão da conta demo do nicho SEM senha —
@@ -20,7 +21,7 @@ export async function GET(
   request: Request,
   { params }: { params: Promise<{ vertical: string }> },
 ) {
-  const { origin } = new URL(request.url);
+  const origin = origemPublica(request);
   const { vertical } = await params;
   const demo = DEMOS[vertical];
   if (!demo) return NextResponse.redirect(`${origin}/`);

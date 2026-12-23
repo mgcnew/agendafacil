@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { origemPublica } from "@/lib/origem";
 
 /**
  * Ponte de entrada pós-login.
@@ -15,7 +16,8 @@ import { createClient } from "@/lib/supabase/server";
  * script inline de tema roda e o modo noturno aplica de primeira (sem flash claro).
  */
 export async function GET(request: Request) {
-  const { searchParams, origin } = new URL(request.url);
+  const { searchParams } = new URL(request.url);
+  const origin = origemPublica(request);
 
   // Evita open-redirect: só caminhos internos ("/algo", nunca "//externo").
   const nextParam = searchParams.get("next") || "/painel";
