@@ -25,7 +25,8 @@ fi
 
 passo "Portas"
 for porta in 80 443; do
-  if docker ps --format '{{.Names}} {{.Ports}}' 2>/dev/null | grep -q "^zulan-caddy .*:$porta->"; then ok "$porta (do próprio Zulan)"
+  if [ -f "$ENV_ARQ" ] && [ "$(valor PROXY_EXTERNO)" = 1 ]; then ok "$porta (fica com o outro sistema)"
+  elif docker ps --format '{{.Names}} {{.Ports}}' 2>/dev/null | grep -q "^zulan-caddy .*:$porta->"; then ok "$porta (do próprio Zulan)"
   elif ss -Hltn "sport = :$porta" | grep -q .; then ruim "porta $porta está ocupada. Veja \"Já tem outro site\" em docs/MIGRACAO-VPS.md"
   else ok "$porta livre"; fi
 done

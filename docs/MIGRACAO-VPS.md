@@ -221,3 +221,20 @@ recebem atualização ao vivo hoje. A VPS vai nascer igual. É um conserto separ
 1. Leia este arquivo e `deploy/lib.sh`. Os scripts nunca rodaram com Docker: espere pequenos ajustes no ensaio.
 2. `deploy/.env`, `deploy/dumps` e `deploy/backups` têm segredos e dados pessoais: não mostre nem commite.
 3. Não aplique nada no projeto da nuvem sem o dono pedir.
+
+## Quando a VPS já tem outro sistema
+
+Se outro sistema já usa as portas 80 e 443, ponha `PROXY_EXTERNO=1` no `deploy/.env` antes do `00-checar.sh`:
+
+- o caddy do Zulan não abre porta para fora (só `127.0.0.1:8082`, para conferência);
+- cada serviço ganha teto de memória e, se faltar, o sistema derruba o Zulan antes do vizinho;
+- `./ligar-no-proxy.sh` faz o Caddy do vizinho encaminhar os domínios do Zulan, sem reiniciar nada. Se algo mudar no site dele, o script desfaz sozinho. `--desligar` volta ao original.
+
+Essa ligação some quando o contêiner web do vizinho reinicia ou é atualizado: rode o script de novo. Para produção, ela precisa entrar na configuração do vizinho ou num proxy independente.
+
+Para montar o site sem apertar a memória do vizinho, use um builder com teto:
+
+```bash
+docker buildx create --name zulan --driver docker-container --driver-opt memory=2600m --driver-opt memory-swap=2600m
+./dc build --builder zulan app
+```

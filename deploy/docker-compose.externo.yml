@@ -1,0 +1,42 @@
+# Modo convidado: a VPS já tem outro sistema dono das portas 80/443 e com
+# prioridade sobre o Zulan. Entra em uso com PROXY_EXTERNO=1 no .env (ver lib.sh).
+#
+# - O caddy do Zulan não abre porta para fora: o proxy do outro sistema encaminha
+#   os domínios para ele, já sem HTTPS.
+# - Cada serviço tem teto de memória e, se a máquina ficar sem, o kernel derruba
+#   o Zulan antes do vizinho (oom_score_adj).
+x-convidado: &convidado
+  oom_score_adj: 700
+  cpu_shares: 512
+
+services:
+  db: { <<: *convidado, mem_limit: 1g }
+  auth: { <<: *convidado, mem_limit: 128m }
+  rest: { <<: *convidado, mem_limit: 192m }
+  realtime: { <<: *convidado, mem_limit: 512m }
+  storage: { <<: *convidado, mem_limit: 320m }
+  imgproxy: { <<: *convidado, mem_limit: 256m }
+  meta: { <<: *convidado, mem_limit: 256m }
+  studio: { <<: *convidado, mem_limit: 512m }
+  functions: { <<: *convidado, mem_limit: 512m }
+  api-gw: { <<: *convidado, mem_limit: 256m }
+  app: { <<: *convidado, mem_limit: 640m }
+  evolution: { <<: *convidado, mem_limit: 512m }
+  redis: { <<: *convidado, mem_limit: 96m }
+  caddy:
+    <<: *convidado
+    mem_limit: 128m
+    ports: !override
+      # Só para conferir de dentro da máquina.
+      - 127.0.0.1:8082:80
+    volumes: !override
+      - ${REPO_DIR}/deploy/Caddyfile.externo:/etc/caddy/Caddyfile:ro
+      - ${REPO_DIR}/supabase/email-templates:/modelos:ro
+      - ${DADOS_DIR}/caddy:/data
+    # Entra também na rede do outro sistema, para o proxy dele achar o zulan-caddy.
+    networks: [default, vizinho]
+
+networks:
+  vizinho:
+    external: true
+    name: ${PROXY_REDE:-doiscoracoes_default}

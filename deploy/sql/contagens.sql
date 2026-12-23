@@ -1,4 +1,6 @@
 -- Uma linha por tabela: serve para comparar origem e destino.
+-- Mesma resolução de nomes nos dois lados: o texto das regras muda conforme o search_path.
+set search_path to "$user", public, extensions;
 \pset format unaligned
 \pset tuples_only on
 \pset fieldsep ' '

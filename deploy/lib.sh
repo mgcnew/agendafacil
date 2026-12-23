@@ -33,8 +33,10 @@ exige_env() { [ -f "$ENV_ARQ" ] || morre "falta o deploy/.env. Rode ./01-prepara
 
 dc() {
   local sb; sb=$(valor SUPABASE_DIR)
+  # PROXY_EXTERNO=1: outro sistema é dono das portas 80/443 desta VPS.
+  local extra=(); [ "$(valor PROXY_EXTERNO)" != 1 ] || extra=(-f "$AQUI/docker-compose.externo.yml")
   docker compose --project-name zulan --env-file "$ENV_ARQ" \
-    -f "$sb/docker/docker-compose.yml" -f "$AQUI/docker-compose.zulan.yml" "$@"
+    -f "$sb/docker/docker-compose.yml" -f "$AQUI/docker-compose.zulan.yml" "${extra[@]}" "$@"
 }
 
 # psql no banco da VPS, como superusuário. O SQL entra pela entrada padrão.

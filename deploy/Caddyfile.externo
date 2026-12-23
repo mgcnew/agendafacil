@@ -1,0 +1,30 @@
+# Usado no lugar do Caddyfile quando outro proxy cuida do HTTPS (PROXY_EXTERNO=1).
+# As regras de caminho são as mesmas: mudou lá, mude aqui.
+{
+	auto_https off
+	# Quem chega aqui é sempre o proxy da frente, pela rede do Docker: o IP e o
+	# "https" que ele informa são os verdadeiros.
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
+http://{$DOMINIO_APP} {
+	encode zstd gzip
+	reverse_proxy app:3000
+}
+
+http://{$DOMINIO_API} {
+	@publico path /auth/v1/* /rest/v1/* /realtime/v1/* /storage/v1/*
+	handle @publico {
+		reverse_proxy api-gw:8000
+	}
+	handle {
+		respond 404
+	}
+}
+
+http://caddy:8090 {
+	root * /modelos
+	file_server
+}

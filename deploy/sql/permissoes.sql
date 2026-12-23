@@ -1,4 +1,6 @@
 -- Quem pode o quê, uma linha por objeto. Origem e destino têm que ser iguais.
+-- Mesma resolução de nomes nos dois lados: o texto das regras muda conforme o search_path.
+set search_path to "$user", public, extensions;
 \pset format unaligned
 \pset tuples_only on
 select 'funcao ' || p.oid::regprocedure::text || ' definer=' || p.prosecdef || ' dono=' || p.proowner::regrole::text || ' ' ||
