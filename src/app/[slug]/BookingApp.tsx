@@ -197,12 +197,28 @@ function todayLocal() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-export function BookingApp({ salon }: { salon: Salon }) {
+type Vinculo = { member_id: string; service_id: string };
+type Desconto = { service_id: string; discount_percent: number };
+
+/** Dados da primeira tela, buscados no servidor (ver getCatalogo em page.tsx). */
+export type Catalogo = {
+  servicos: Service[];
+  equipe: Professional[];
+  vinculos: Vinculo[];
+  descontos: Desconto[];
+  categorias: Category[];
+  galeria: GalleryPhoto[];
+};
+
+const mapaDescontos = (rows: Desconto[]): Record<string, number> =>
+  Object.fromEntries(rows.map((r) => [r.service_id, Number(r.discount_percent)]));
+
+export function BookingApp({ salon, catalogo }: { salon: Salon; catalogo: Catalogo | null }) {
   const supabase = useMemo(() => createClient(), []);
   const [step, setStep] = useState<Step>("services");
   const searchParams = useSearchParams();
   const passo = searchParams.get("passo");
-  const [prosLoaded, setProsLoaded] = useState(false);
+  const [prosLoaded, setProsLoaded] = useState(!!catalogo);
   // Só depois de restaurar o rascunho a URL passa a mandar na etapa — antes
   // disso um ?passo=horario de uma recarga seria recusado por falta de serviço.
   const [restored, setRestored] = useState(false);
@@ -213,17 +229,17 @@ export function BookingApp({ salon }: { salon: Salon }) {
   // A próxima troca de etapa substitui a entrada atual em vez de empilhar
   // (recomeçar depois de agendar não deve deixar o pedido velho no voltar).
   const replaceNextRef = useRef(false);
-  const [services, setServices] = useState<Service[]>([]);
-  const [pros, setPros] = useState<Professional[]>([]);
-  const [proSvc, setProSvc] = useState<{ member_id: string; service_id: string }[]>([]);
+  const [services, setServices] = useState<Service[]>(catalogo?.servicos ?? []);
+  const [pros, setPros] = useState<Professional[]>(catalogo?.equipe ?? []);
+  const [proSvc, setProSvc] = useState<Vinculo[]>(catalogo?.vinculos ?? []);
   const [selected, setSelected] = useState<string[]>([]);
   const [pro, setPro] = useState<Professional | null>(null);
   const [date, setDate] = useState<string>(() => todayLocal());
   const dateRef = useRef(date);
   dateRef.current = date;
-  const [categories, setCategories] = useState<Category[]>([]);
+  const [categories, setCategories] = useState<Category[]>(catalogo?.categorias ?? []);
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
-  const [loadingServices, setLoadingServices] = useState(true);
+  const [loadingServices, setLoadingServices] = useState(!catalogo);
   const [catalogoFalhou, setCatalogoFalhou] = useState(false);
   const [tentativaCatalogo, setTentativaCatalogo] = useState(0);
   const [slots, setSlots] = useState<string[]>([]);
@@ -233,7 +249,7 @@ export function BookingApp({ salon }: { salon: Salon }) {
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [slotsFalhou, setSlotsFalhou] = useState(false);
   // service_id → desconto % ativo hoje (campanhas)
-  const [discounts, setDiscounts] = useState<Record<string, number>>({});
+  const [discounts, setDiscounts] = useState<Record<string, number>>(() => mapaDescontos(catalogo?.descontos ?? []));
 
   const [userId, setUserId] = useState<string | null>(null);
   const [clientName, setClientName] = useState<string | null>(null);
@@ -265,7 +281,7 @@ export function BookingApp({ salon }: { salon: Salon }) {
   // Remarcação: o agendamento sendo remarcado e o recado de sucesso na gaveta.
   const [remarcando, setRemarcando] = useState<Appt | null>(null);
   const [remarcadoMsg, setRemarcadoMsg] = useState<string | null>(null);
-  const [gallery, setGallery] = useState<GalleryPhoto[]>([]);
+  const [gallery, setGallery] = useState<GalleryPhoto[]>(catalogo?.galeria ?? []);
   const [showGallery, setShowGallery] = useState(false);
   const [galleryStart, setGalleryStart] = useState(0);
   const [inspirationIds, setInspirationIds] = useState<string[]>([]);
@@ -393,7 +409,9 @@ export function BookingApp({ salon }: { salon: Salon }) {
 
   // Serviços, equipe e descontos vêm juntos ou não vêm: com um deles faltando
   // a cliente veria preço cheio, ou "este salão não cadastrou serviços".
+  // Normalmente já vieram do servidor; isto roda quando a busca de lá caiu.
   useEffect(() => {
+    if (catalogo) return;
     let vivo = true;
     carregar([
       supabase.rpc("public_services", { p_salon: salon.id }),
@@ -405,22 +423,19 @@ export function BookingApp({ salon }: { salon: Salon }) {
         if (!vivo) return;
         setServices((svc.data as Service[]) ?? []);
         setPros((equipe.data as Professional[]) ?? []);
-        setProSvc((vinculos.data as { member_id: string; service_id: string }[]) ?? []);
-        const map: Record<string, number> = {};
-        for (const r of (descontos.data as { service_id: string; discount_percent: number }[]) ?? []) {
-          map[r.service_id] = Number(r.discount_percent);
-        }
-        setDiscounts(map);
+        setProSvc((vinculos.data as Vinculo[]) ?? []);
+        setDiscounts(mapaDescontos((descontos.data as Desconto[]) ?? []));
         setCatalogoFalhou(false);
         setLoadingServices(false);
         setProsLoaded(true);
       })
       .catch(() => { if (vivo) setCatalogoFalhou(true); });
     return () => { vivo = false; };
-  }, [supabase, salon.id, tentativaCatalogo]);
+  }, [supabase, salon.id, tentativaCatalogo, catalogo]);
 
-  // carrega a sessão e o que é enfeite (categorias, galeria)
+  // enfeite (categorias, galeria), também só se não veio do servidor
   useEffect(() => {
+    if (catalogo) return;
     supabase.rpc("public_service_categories" as never, { p_salon: salon.id } as never).then(({ data }) => {
       setCategories((data as unknown as Category[]) ?? []);
     });
@@ -430,6 +445,10 @@ export function BookingApp({ salon }: { salon: Salon }) {
       .eq("salon_id", salon.id)
       .order("sort_order")
       .then(({ data }) => setGallery((data as GalleryPhoto[]) ?? []));
+  }, [supabase, salon.id, catalogo]);
+
+  // carrega a sessão
+  useEffect(() => {
     supabase.auth.getUser().then(async ({ data }) => {
       setTemChave(!!deviceToken(salon.slug, false));
       // favorito é sempre local (mesmo cliente logado pode usar outro aparelho
@@ -1170,6 +1189,9 @@ export function BookingApp({ salon }: { salon: Salon }) {
     else setStep("auth");
   }
 
+  // Recarregou no meio do pedido: espera o rascunho em vez de piscar a lista.
+  const recuperando = !restored && !!passo;
+
   /* ---------------- render ---------------- */
   return (
     <div className="max-w-xl mx-auto px-4 pb-40">
@@ -1238,13 +1260,6 @@ export function BookingApp({ salon }: { salon: Salon }) {
             )}
           </div>
         </div>
-
-        {/* Saudação de quem volta — uma linha, sem competir com o salão */}
-        {step === "services" && (userId || savedPhone) && clientName && (
-          <p className="mt-4 text-sm text-muted-foreground af-rise">
-            Olá, <span className="font-semibold text-foreground">{clientName.split(" ")[0]}</span>! Que bom te ver de novo.
-          </p>
-        )}
       </header>
 
       {/* Stepper */}
@@ -1256,7 +1271,12 @@ export function BookingApp({ salon }: { salon: Salon }) {
       {step === "services" && (
         <section className="space-y-3 af-rise">
           <h2 className="font-display text-lg font-semibold flex items-center gap-2">
-            <Sparkle className="h-5 w-5 text-primary" /> Escolha os serviços
+            <Sparkle className="h-5 w-5 shrink-0 text-primary" />
+            {/* Quem volta é cumprimentado no próprio título: o nome só se sabe no
+                aparelho, e uma linha a mais empurrava a tela inteira. */}
+            <span className="truncate">
+              {(userId || savedPhone) && clientName ? `Olá, ${clientName.split(" ")[0]}! ` : ""}Escolha os serviços
+            </span>
           </h2>
 
           {/* Trabalhos do salão à vista, não atrás de um ícone: é o que a
@@ -1285,7 +1305,7 @@ export function BookingApp({ salon }: { salon: Salon }) {
                         aria-label={`Ver foto ${i + 1}${g.caption ? `: ${g.caption}` : ""}${sel ? " (escolhida como inspiração)" : ""}`}
                         className={`relative block h-28 w-24 overflow-hidden rounded-[var(--radius)] border bg-muted transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${sel ? "border-primary ring-2 ring-primary" : "border-border"}`}
                       >
-                        <NextImage src={g.url} alt="" fill sizes="96px" className="object-cover" />
+                        <NextImage src={g.url} alt="" fill sizes="96px" loading={i < 4 ? "eager" : "lazy"} className="object-cover" />
                         {sel && (
                           <span aria-hidden className="absolute right-1 top-1 grid h-6 w-6 place-items-center rounded-full bg-primary text-primary-foreground shadow">
                             <Heart className="h-3.5 w-3.5" weight="fill" />
@@ -1390,7 +1410,7 @@ export function BookingApp({ salon }: { salon: Salon }) {
                 Tentar de novo
               </Button>
             </Card>
-          ) : loadingServices ? (
+          ) : loadingServices || recuperando ? (
             <div className="py-10 grid place-items-center text-muted-foreground">
               <CircleNotch className="h-6 w-6 animate-spin" />
             </div>
@@ -1399,7 +1419,7 @@ export function BookingApp({ salon }: { salon: Salon }) {
               Este salão ainda não cadastrou serviços.
             </Card>
           ) : null}
-          {servicosVisiveis.filter((s) => activeCategory === null || s.category_id === activeCategory).map((s) => {
+          {!recuperando && servicosVisiveis.filter((s) => activeCategory === null || s.category_id === activeCategory).map((s) => {
             const on = selected.includes(s.id);
             return (
               <button

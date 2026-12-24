@@ -61,7 +61,21 @@ Feitos em 24/12/2026 (só no ambiente de teste): itens 2, 3 e 4, mais "reduzir m
 - Agenda: aviso, lista de espera e horários entram juntos. Se o aviso atrasar, a agenda espera no máximo 1,2 s depois dos horários;
   nesse caso o pulo ainda pode acontecer.
 - "Primeiros passos" pergunta só se existe (`limit`), sem contar. Regra: não usar `count: "exact"` em `appointments` na abertura de tela.
-- Falta: itens 5 e 6, e o pulo de 0,17 da página pública.
+- Falta: item 5.
+
+**Página pública (item 6), 24/12/2026, só no teste.** Celular simulado com internet lenta (150 ms de atraso, 1,6 Mbps, processador 4x mais lento):
+
+| Medida | Antes | Depois |
+|---|---|---|
+| Serviços na tela, salão com galeria | 2,4 s | 0,4–0,9 s |
+| Serviços na tela, salão de exemplo | 2,3 s | 0,4 s |
+| Pulo (CLS), salão com galeria | 0,14 | 0 a 0,004 |
+| Resposta do servidor | 33–39 ms | 52–73 ms |
+
+- Serviços, equipe, descontos, categorias e galeria saem no HTML (`getCatalogo`). Se essa busca cair, o celular busca como antes
+  (caminho não exercitado depois da mudança).
+- "Olá, Ana!" passou para o título da etapa: o nome só existe no aparelho, e a linha extra empurrava a tela.
+- Recarregar no meio do pedido espera o rascunho em vez de piscar a lista.
 
 1. **Caixa:** ~11 consultas uma atrás da outra; juntar em paralelo (a mais lenta, a comissão, caiu de 280 para 19 ms).
 2. **Permissão conferida linha a linha** (`has_permission(salon_id, …)` nas políticas de `appointments`): contar 13.600
