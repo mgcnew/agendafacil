@@ -1,4 +1,5 @@
 import { createServerClient } from "@supabase/ssr";
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { getJwks } from "@/lib/supabase/jwks";
 import type { Database } from "@/lib/database.types";
@@ -40,13 +41,15 @@ export async function updateSession(request: NextRequest) {
   // de validar. A JWKS vem do cache de módulo; sem ela a biblioteca busca as
   // chaves pela rede a cada request e o ganho evapora.
   const jwks = await getJwks();
-  const { data: claims } = await supabase.auth.getClaims(
+  const { data: claims, error } = await supabase.auth.getClaims(
     undefined,
     jwks ? { jwks } : undefined,
   );
   const user = claims?.claims?.sub ?? null;
 
-  if (protectedPath && !user) {
+  // Queda de rede ao renovar a sessão não é "deslogado": deixa a página
+  // mostrar o aviso de conexão em vez de pedir a senha de novo.
+  if (protectedPath && !user && !isAuthRetryableFetchError(error)) {
     const url = request.nextUrl.clone();
     url.pathname = "/entrar";
     url.searchParams.set("next", path);

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getMembershipBySlug } from "@/lib/salon";
 import { createClient } from "@/lib/supabase/server";
+import { carregarUma } from "@/lib/supabase/consulta";
 import { startOfTodayBR, startOfTomorrowBR, formatTime } from "@/lib/utils";
 import { AgendaTV, type TVItem } from "./AgendaTV";
 
@@ -18,13 +19,15 @@ export default async function AgendaTVPage({
   const salonId = membership.salon_id;
   const supabase = await createClient();
 
-  const { data: todayAppts } = await supabase
-    .from("appointments")
-    .select("id, starts_at, status, clients(full_name), salon_members(display_name), appointment_services(name)")
-    .eq("salon_id", salonId)
-    .gte("starts_at", startOfTodayBR())
-    .lt("starts_at", startOfTomorrowBR())
-    .order("starts_at");
+  const { data: todayAppts } = await carregarUma(
+    supabase
+      .from("appointments")
+      .select("id, starts_at, status, clients(full_name), salon_members(display_name), appointment_services(name)")
+      .eq("salon_id", salonId)
+      .gte("starts_at", startOfTodayBR())
+      .lt("starts_at", startOfTomorrowBR())
+      .order("starts_at"),
+  );
 
   const items: TVItem[] = (todayAppts ?? []).map((a) => {
     const svcs = (a.appointment_services as { name: string }[] | null) ?? [];

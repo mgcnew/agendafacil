@@ -3,6 +3,7 @@ import { AccessDenied } from "@/components/AccessDenied";
 import { getMembershipBySlug, getEffectivePermissions } from "@/lib/salon";
 import { guardFeature } from "@/lib/subscription";
 import { createClient } from "@/lib/supabase/server";
+import { carregar } from "@/lib/supabase/consulta";
 import { RecuperarManager } from "./RecuperarManager";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +26,7 @@ export default async function RecuperarPage({
   const salonId = membership.salon_id;
   const supabase = await createClient();
 
-  const [{ data: winback }, { data: campaigns }, { data: performanceRows }, { data: instance }] = await Promise.all([
+  const [{ data: winback }, { data: campaigns }, { data: performanceRows }, { data: instance }] = await carregar([
     supabase.rpc("marketing_winback" as never, { p_salon: salonId } as never),
     supabase
       .from("campaigns")

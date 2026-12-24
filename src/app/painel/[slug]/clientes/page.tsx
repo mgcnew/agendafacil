@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { AccessDenied } from "@/components/AccessDenied";
 import { getMembershipBySlug, getEffectivePermissions } from "@/lib/salon";
 import { createClient } from "@/lib/supabase/server";
+import { buscarTodos, carregar } from "@/lib/supabase/consulta";
 import { CLIENT_LIST_COLUMNS, computeVipIds, type ClientOverviewRow } from "@/lib/clients";
 import { ClientsManager } from "./ClientsManager";
 
@@ -19,14 +20,20 @@ export default async function ClientesPage({
   // As buscas saem junto com as permissões: sem clients.view o RLS já devolve
   // vazio e a página nem chega a usar o resultado.
   const supabase = await createClient();
-  const [perms, { data: clients }, { data: overview }] = await Promise.all([
+  const [perms, { data: clients }, { data: overview }] = await carregar([
     getEffectivePermissions(membership.salon_id, membership),
-    supabase
-      .from("clients")
-      .select(CLIENT_LIST_COLUMNS)
-      .eq("salon_id", membership.salon_id)
-      .order("full_name"),
-    supabase.rpc("clients_overview", { p_salon: membership.salon_id }),
+    buscarTodos((de, ate) =>
+      supabase
+        .from("clients")
+        .select(CLIENT_LIST_COLUMNS)
+        .eq("salon_id", membership.salon_id)
+        .order("full_name")
+        .order("id")
+        .range(de, ate),
+    ),
+    buscarTodos((de, ate) =>
+      supabase.rpc("clients_overview", { p_salon: membership.salon_id }).order("client_id").range(de, ate),
+    ),
   ]);
 
   // O menu já exigia clients.view; a rota estava aberta a quem digitasse a URL.

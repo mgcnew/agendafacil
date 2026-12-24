@@ -26,7 +26,9 @@ ARG NEXT_PUBLIC_FIREBASE_VAPID_KEY
 RUN test -n "$NEXT_PUBLIC_SUPABASE_URL" && test -n "$NEXT_PUBLIC_SUPABASE_ANON_KEY"
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN BUILD_STANDALONE=1 npm run build
+# Identifica a versão: quem está com a aba aberta é recarregado ao navegar depois
+# de uma troca, em vez de pedir arquivos que não existem mais.
+RUN BUILD_STANDALONE=1 NEXT_DEPLOYMENT_ID="v$(date -u +%Y%m%d%H%M%S)" npm run build
 
 FROM base AS run
 ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000

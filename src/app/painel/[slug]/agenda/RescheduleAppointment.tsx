@@ -80,10 +80,11 @@ export function RescheduleAppointment({
   // qualquer um dos dois volta a "carregando" e solta o horário escolhido
   // sem precisar de setState dentro do efeito.
   const chave = `${proId}|${date}`;
-  const [resposta, setResposta] = useState<{ chave: string; slots: string[] } | null>(null);
+  const [resposta, setResposta] = useState<{ chave: string; slots: string[]; falhou: boolean } | null>(null);
   const [escolha, setEscolha] = useState<{ chave: string; iso: string } | null>(null);
   const loading = resposta?.chave !== chave;
   const slots = loading ? [] : resposta.slots;
+  const falhou = !loading && resposta.falhou;
   const slot = escolha?.chave === chave ? escolha.iso : null;
   const setSlot = (iso: string) => setEscolha({ chave, iso });
   // Encaixe: horário digitado, fora da grade (passa por cima de conflito).
@@ -100,12 +101,13 @@ export function RescheduleAppointment({
       .rpc("get_availability", {
         p_salon: salonId, p_member: proId, p_date: date, p_duration: duracao, p_ignore_appointment: appt.id,
       })
-      .then(({ data }) => {
+      .then(({ data, error }) => {
         if (!vivo) return;
         const atual = new Date(appt.starts_at).getTime();
         // Com a mesma profissional, o horário atual não é "outro horário".
         setResposta({
           chave: pedido,
+          falhou: !!error,
           slots: ((data as string[]) ?? []).filter(s => proId !== appt.member_id || new Date(s).getTime() !== atual),
         });
       });
@@ -194,6 +196,10 @@ export function RescheduleAppointment({
             ) : loading ? (
               <p role="status" className="flex items-center gap-2 px-1 py-2 text-xs text-muted-foreground">
                 <CircleNotch aria-hidden className="h-3.5 w-3.5 animate-spin" /> Procurando horários livres…
+              </p>
+            ) : falhou ? (
+              <p role="alert" className="rounded-[var(--radius)] border border-dashed border-border px-3 py-3 text-xs text-muted-foreground">
+                Não conseguimos carregar os horários. Verifique a internet e escolha o dia de novo.
               </p>
             ) : slots.length === 0 ? (
               <p className="rounded-[var(--radius)] border border-dashed border-border px-3 py-3 text-xs text-muted-foreground">

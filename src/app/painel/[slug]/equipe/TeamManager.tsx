@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { exigir } from "@/lib/supabase/consulta";
 import { Button, Card, Input, Label, Select, Textarea } from "@/components/ui";
 import { tablistKeys } from "@/lib/tablistKeys";
 import { Switch } from "@/components/Switch";
@@ -965,6 +966,7 @@ function FinancasPanel({ member, salonId, salon }: { member: Member; salonId: st
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [lastPaid, setLastPaid] = useState<number | null>(null);
+  const [falhou, setFalhou] = useState(false);
 
   const name = member.display_name ?? member.profiles?.full_name ?? "profissional";
 
@@ -994,45 +996,38 @@ function FinancasPanel({ member, salonId, salon }: { member: Member; salonId: st
   async function load() {
     setLoading(true);
     const { start, end } = monthRangeBR(ym);
-    const [svc, red, paysMonth, hist] = await Promise.all([
-      supabase
-        .from("appointment_services")
-        .select("commission_amount, appointments!inner(member_id, status, starts_at)")
-        .eq("salon_id", salonId)
-        .eq("appointments.member_id", member.id)
-        .eq("appointments.status", "completed")
-        .gte("appointments.starts_at", start)
-        .lte("appointments.starts_at", end),
-      supabase
-        .from("package_redemptions")
-        .select("commission_amount")
-        .eq("salon_id", salonId)
-        .eq("member_id", member.id)
-        .gte("used_at", start)
-        .lte("used_at", end),
-      supabase
-        .from("commission_payments")
-        .select("amount")
-        .eq("salon_id", salonId)
-        .eq("member_id", member.id)
-        .eq("period_start", periodStart),
-      supabase
-        .from("commission_payments")
-        .select("id, amount, period_start, created_at")
-        .eq("salon_id", salonId)
-        .eq("member_id", member.id)
-        .order("created_at", { ascending: false })
-        .limit(6),
-    ]);
-
-    const e1 = (svc.data ?? []).reduce((s, r) => s + Number(r.commission_amount ?? 0), 0);
-    const e2 = (red.data ?? []).reduce((s, r) => s + Number(r.commission_amount ?? 0), 0);
-    const p = (paysMonth.data ?? []).reduce((s, r) => s + Number(r.amount ?? 0), 0);
-    const total = e1 + e2;
-    setEarned(total);
-    setPaid(p);
-    setHistory((hist.data ?? []) as Payment[]);
-    setPayAmount(Math.max(0, total - p).toFixed(2));
+    try {
+      const [totais, paysMonth, hist] = await Promise.all([
+        exigir(
+          supabase.rpc("commission_totals", { p_salon: salonId, p_from: start, p_to: end, p_member: member.id }),
+        ),
+        exigir(
+          supabase
+            .from("commission_payments")
+            .select("amount")
+            .eq("salon_id", salonId)
+            .eq("member_id", member.id)
+            .eq("period_start", periodStart),
+        ),
+        supabase
+          .from("commission_payments")
+          .select("id, amount, period_start, created_at")
+          .eq("salon_id", salonId)
+          .eq("member_id", member.id)
+          .order("created_at", { ascending: false })
+          .limit(6),
+      ]);
+      const total = Number(totais.data?.[0]?.earned ?? 0);
+      const p = (paysMonth.data ?? []).reduce((s, r) => s + Number(r.amount ?? 0), 0);
+      setEarned(total);
+      setPaid(p);
+      setHistory((hist.data ?? []) as Payment[]);
+      setPayAmount(Math.max(0, total - p).toFixed(2));
+      setFalhou(false);
+    } catch {
+      // Sem número é melhor que "R$ 0,00 a receber" por queda de conexão.
+      setFalhou(true);
+    }
     setLoading(false);
   }
 
@@ -1078,6 +1073,11 @@ function FinancasPanel({ member, salonId, salon }: { member: Member; salonId: st
 
       {loading ? (
         <div className="py-10 grid place-items-center"><CircleNotch className="h-6 w-6 animate-spin" /></div>
+      ) : falhou ? (
+        <div role="alert" className="rounded-[var(--radius)] border border-border p-6 text-center text-sm text-muted-foreground">
+          <p>Não conseguimos carregar as comissões. Verifique a internet.</p>
+          <Button variant="outline" size="sm" className="mx-auto mt-3" onClick={load}>Tentar de novo</Button>
+        </div>
       ) : (
         <>
           <div className="grid grid-cols-3 gap-3">

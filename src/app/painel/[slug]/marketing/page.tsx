@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { AccessDenied } from "@/components/AccessDenied";
 import { getMembershipBySlug, getEffectivePermissions } from "@/lib/salon";
 import { createClient } from "@/lib/supabase/server";
+import { carregar } from "@/lib/supabase/consulta";
 import { getCredits } from "@/lib/marketing/credits";
 import { DIVULGACAO_DISPONIVEL } from "@/lib/plans";
 import { MarketingManager } from "./MarketingManager";
@@ -32,7 +33,7 @@ export default async function MarketingPage({
   const supabase = await createClient();
   const salonId = membership.salon_id;
 
-  const [{ data: services }, { data: campaigns }, credits] = await Promise.all([
+  const [{ data: services }, { data: campaigns }, credits] = await carregar([
     supabase
       .from("services")
       .select("id, name, price, price_type")

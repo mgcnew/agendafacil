@@ -67,6 +67,8 @@ export function CreateAppointment({
   const [slot, setSlot]                 = useState<string>("");
   const [slots, setSlots]               = useState<string[]>([]);
   const [loadingSlots, setLoadingSlots] = useState(false);
+  const [slotsFalhou, setSlotsFalhou] = useState(false);
+  const [tentativa, setTentativa] = useState(0);
   const [busy, setBusy]                 = useState(false);
   const [err, setErr]                   = useState<string | null>(null);
   const [modo, setModo]                 = useState<"salon" | "home">("salon");
@@ -116,8 +118,9 @@ export function CreateAppointment({
     setLoadingSlots(true);
     supabase
       .rpc("get_availability", { p_salon: salonId, p_member: proId, p_date: date, p_duration: totalDuration })
-      .then(({ data }) => {
+      .then(({ data, error }) => {
         if (cancelled) return;
+        setSlotsFalhou(!!error);
         const list = (data as string[]) ?? [];
         setSlots(list);
         setSlot(cur => {
@@ -133,7 +136,8 @@ export function CreateAppointment({
         setLoadingSlots(false);
       });
     return () => { cancelled = true; };
-  }, [supabase, salonId, proId, date, totalDuration]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `tentativa` só refaz a busca
+  }, [supabase, salonId, proId, date, totalDuration, tentativa]);
 
   const slotLabel = (iso: string) =>
     new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
@@ -262,6 +266,13 @@ export function CreateAppointment({
     ) : loadingSlots ? (
       <p role="status" className="flex items-center gap-2 px-1 py-2 text-xs text-muted-foreground">
         <CircleNotch aria-hidden className="h-3.5 w-3.5 animate-spin" /> Procurando horários livres…
+      </p>
+    ) : slotsFalhou ? (
+      <p role="alert" className="rounded-[var(--radius)] border border-dashed border-border px-3 py-3 text-xs text-muted-foreground">
+        Não conseguimos carregar os horários.{" "}
+        <button type="button" onClick={() => setTentativa(n => n + 1)} className="font-semibold text-primary hover:underline">
+          Tentar de novo
+        </button>
       </p>
     ) : slots.length === 0 ? (
       <p className="rounded-[var(--radius)] border border-dashed border-border px-3 py-3 text-xs text-muted-foreground">

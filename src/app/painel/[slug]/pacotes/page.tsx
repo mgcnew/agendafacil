@@ -3,6 +3,7 @@ import { AccessDenied } from "@/components/AccessDenied";
 import { getMembershipBySlug, getEffectivePermissions } from "@/lib/salon";
 import { guardFeature } from "@/lib/subscription";
 import { createClient } from "@/lib/supabase/server";
+import { buscarTodos, carregar } from "@/lib/supabase/consulta";
 import { buildServiceInsightMap, type ServiceInsightRow } from "@/lib/serviceInsights";
 import { PackagesManager, type Template, type Sold } from "./PackagesManager";
 
@@ -27,7 +28,7 @@ export default async function PacotesPage({
 
   const supabase = await createClient();
   const [{ data: templates }, { data: sold }, { data: services }, { data: clients }, { data: pros }, { data: insightRows }] =
-    await Promise.all([
+    await carregar([
       supabase
         .from("package_templates")
         .select("*, package_template_items(id, service_id, quantity, services(name))")
@@ -45,7 +46,15 @@ export default async function PacotesPage({
         .eq("salon_id", salonId)
         .eq("is_active", true)
         .order("name"),
-      supabase.from("clients").select("id, full_name").eq("salon_id", salonId).order("full_name"),
+      buscarTodos((de, ate) =>
+        supabase
+          .from("clients")
+          .select("id, full_name")
+          .eq("salon_id", salonId)
+          .order("full_name")
+          .order("id")
+          .range(de, ate),
+      ),
       supabase
         .from("salon_members")
         .select("id, display_name, profiles(full_name)")

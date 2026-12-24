@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { AccessDenied } from "@/components/AccessDenied";
 import { getMembershipBySlug, getEffectivePermissions } from "@/lib/salon";
 import { createClient } from "@/lib/supabase/server";
+import { carregar } from "@/lib/supabase/consulta";
 import { buildServiceInsightMap, type ServiceInsightRow } from "@/lib/serviceInsights";
 import { ServicesManager } from "./ServicesManager";
 
@@ -26,7 +27,7 @@ export default async function ServicosPage({
 
   const supabase = await createClient();
   const [{ data: services }, { data: products }, { data: serviceProducts }, { data: categories }, { data: insightRows }] =
-    await Promise.all([
+    await carregar([
       supabase
         .from("services")
         .select("*")

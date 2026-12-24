@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getMembershipBySlug, getEffectivePermissions } from "@/lib/salon";
 import { createClient } from "@/lib/supabase/server";
+import { buscarTodos, carregar } from "@/lib/supabase/consulta";
 import { AgendaManager } from "./AgendaManager";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +24,7 @@ export default async function AgendaPage({
   const canViewAllAppointments = perms.has("appointments.view_all");
 
   const supabase = await createClient();
-  const [{ data: pros }, { data: services }, { data: clients }, { data: discountRows }, { data: proSvcRows }, { data: salonCfg }] = await Promise.all([
+  const [{ data: pros }, { data: services }, { data: clients }, { data: discountRows }, { data: proSvcRows }, { data: salonCfg }] = await carregar([
     supabase
       .from("salon_members")
       .select("id, display_name, profiles(full_name), commission_percent, color, photo_url")
@@ -34,11 +35,15 @@ export default async function AgendaPage({
       .select("id, name, duration_min, price, commission_percent, color, allows_home_service")
       .eq("salon_id", membership.salon_id)
       .eq("is_active", true),
-    supabase
-      .from("clients")
-      .select("id, full_name, phone, cep, street, street_number, complement, neighborhood, city, state, distance_km")
-      .eq("salon_id", membership.salon_id)
-      .order("full_name"),
+    buscarTodos((de, ate) =>
+      supabase
+        .from("clients")
+        .select("id, full_name, phone, cep, street, street_number, complement, neighborhood, city, state, distance_km")
+        .eq("salon_id", membership.salon_id)
+        .order("full_name")
+        .order("id")
+        .range(de, ate),
+    ),
     supabase.rpc("public_campaign_discounts", { p_salon: membership.salon_id }),
     supabase
       .from("professional_services")

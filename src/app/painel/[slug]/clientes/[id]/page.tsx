@@ -1,6 +1,7 @@
 import { redirect, notFound } from "next/navigation";
 import { getMembershipBySlug, getEffectivePermissions } from "@/lib/salon";
 import { createClient } from "@/lib/supabase/server";
+import { buscarTodos, carregar, carregarUma } from "@/lib/supabase/consulta";
 import { computeVipIds, nextBirthday, type ClientOverviewRow } from "@/lib/clients";
 import type { ConquistasResposta } from "@/components/Conquistas";
 import { ClientDetail } from "./ClientDetail";
@@ -20,16 +21,13 @@ export default async function ClientDetailPage({
   const canManage = perms.has("clients.manage");
 
   const supabase = await createClient();
-  const { data: client } = await supabase
-    .from("clients")
-    .select("*")
-    .eq("id", id)
-    .eq("salon_id", membership.salon_id)
-    .maybeSingle();
+  const { data: client } = await carregarUma(
+    supabase.from("clients").select("*").eq("id", id).eq("salon_id", membership.salon_id).maybeSingle(),
+  );
   if (!client) notFound();
 
   const [{ data: anamnesis }, { data: history }, { data: allAppts }, { data: overviewRows }, { data: reactRaw }, { data: conquistasRaw }] =
-    await Promise.all([
+    await carregar([
       supabase.from("client_anamnesis").select("*").eq("client_id", id).maybeSingle(),
       supabase
         .from("appointments")
@@ -44,7 +42,9 @@ export default async function ClientDetailPage({
         .eq("client_id", id)
         .eq("salon_id", membership.salon_id),
       // Pra calcular se esse cliente é VIP (top 20% de gasto do salão) — guard de amostra mínima embutido.
-      supabase.rpc("clients_overview", { p_salon: membership.salon_id }),
+      buscarTodos((de, ate) =>
+        supabase.rpc("clients_overview", { p_salon: membership.salon_id }).order("client_id").range(de, ate),
+      ),
       // Mesma fórmula já usada no /recuperar — se esse cliente está acima do ritmo normal dele.
       supabase.rpc("report_reactivation" as never, { p_salon: membership.salon_id, p_min_days: 14 } as never),
       // Selos e troféus (mesmo cálculo que a cliente vê no link).

@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo, useRef, Fragment, type CSSPr
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import { buscarTodos, caiu } from "@/lib/supabase/consulta";
 import { Button, Card, Input, Label, Select } from "@/components/ui";
 import { AnimatePresence } from "framer-motion";
 import { MotionModal } from "@/components/MotionModal";
@@ -21,6 +22,7 @@ import {
   type ResultadoCobranca,
   type ValeConquista,
 } from "@/lib/checkout";
+import { EsqueletoAgenda } from "./EsqueletoAgenda";
 import { AgendaSignalsBanner, waPhone, type TodaySignals, type LateClient } from "@/components/AgendaSignalsBanner";
 import { CreateAppointment } from "./CreateAppointment";
 import { WaitlistModal, type WaitlistPrefill } from "./WaitlistModal";
@@ -1454,6 +1456,7 @@ export function AgendaManager({
   const [appts, setAppts]           = useState<Appt[]>([]);
   const [blocks, setBlocks]         = useState<Block[]>([]);
   const [loading, setLoading]       = useState(true);
+  const [falhou, setFalhou]         = useState(false);
   const [blocking, setBlocking]     = useState(false);
   const [creating, setCreating]     = useState(false);
   const [createDate, setCreateDate] = useState(date);
@@ -1531,8 +1534,13 @@ export function AgendaManager({
   const iAmPro = !!myMemberId && pros.some(p => p.id === myMemberId);
   const canBlock = canManageSchedule || iAmPro;
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  // Só a última busca vale: com atualização ao vivo e troca de dia, a resposta
+  // de um dia anterior podia chegar depois e tomar a tela.
+  const pedidoRef = useRef(0);
+  /** `silencioso`: atualização por trás, sem trocar a agenda pelo carregando. */
+  const load = useCallback(async (silencioso = false) => {
+    const pedido = ++pedidoRef.current;
+    if (!silencioso) setLoading(true);
     let start: string, end: string;
     if (view === "dia") {
       start = new Date(date + "T00:00:00").toISOString();
@@ -1546,14 +1554,18 @@ export function AgendaManager({
       start = new Date(d.getFullYear(), d.getMonth(), 1).toISOString();
       end   = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59).toISOString();
     }
-    const [{ data }, { data: blockData }] = await Promise.all([
-      supabase
-        .from("appointments")
-        .select("id, starts_at, ends_at, status, total_price, member_id, client_id, notes, inspiration_gallery_ids, service_mode, travel_km, travel_fee, travel_minutes, home_address, home_quote_at, clients(full_name, phone, alert_summary, photo_url), salon_members(display_name), appointment_services(service_id)")
-        .eq("salon_id", salonId)
-        .gte("starts_at", start)
-        .lte("starts_at", end)
-        .order("starts_at"),
+    const [resAppts, resBlocks] = await Promise.all([
+      buscarTodos((de, ate) =>
+        supabase
+          .from("appointments")
+          .select("id, starts_at, ends_at, status, total_price, member_id, client_id, notes, inspiration_gallery_ids, service_mode, travel_km, travel_fee, travel_minutes, home_address, home_quote_at, clients(full_name, phone, alert_summary, photo_url), salon_members(display_name), appointment_services(service_id)")
+          .eq("salon_id", salonId)
+          .gte("starts_at", start)
+          .lte("starts_at", end)
+          .order("starts_at")
+          .order("id")
+          .range(de, ate),
+      ),
       supabase
         .from("schedule_blocks")
         .select("id, member_id, starts_at, ends_at, reason")
@@ -1561,6 +1573,16 @@ export function AgendaManager({
         .lte("starts_at", end)
         .gte("ends_at", start),
     ]);
+    if (pedido !== pedidoRef.current) return;
+    if (caiu(resAppts) || caiu(resBlocks)) {
+      // Por trás: fica o que já está na tela. Abrindo: avisa, não mostra vazio.
+      if (!silencioso) setFalhou(true);
+      setLoading(false);
+      return;
+    }
+    setFalhou(false);
+    const { data } = resAppts;
+    const { data: blockData } = resBlocks;
     setAppts(((data as Appt[]) ?? []).map((a) => ({ ...a, color: apptColor(a) })));
     setBlocks((blockData as Block[]) ?? []);
     setLoading(false);
@@ -1575,7 +1597,7 @@ export function AgendaManager({
   // pessoa que PEDIU pra ser chamada só existia se o dono estivesse olhando
   // exatamente a data dela, na visão certa.
   const loadWaitlist = useCallback(async () => {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("appointment_waitlist")
       .select("id, client_id, member_id, service_ids, preferred_date, notes, clients(full_name, phone)")
       .eq("salon_id", salonId)
@@ -1583,10 +1605,9 @@ export function AgendaManager({
       .eq("status", "waiting")
       .order("preferred_date")
       .order("created_at");
+    if (error) return;
     setWaitlist((data as unknown as WaitlistEntry[]) ?? []);
   }, [supabase, salonId]);
-
-  useEffect(() => { loadWaitlist(); }, [loadWaitlist]);
 
   async function removeWaitlistEntry(id: string) {
     if (!window.confirm("Remover essa pessoa da lista de espera?")) return;
@@ -1617,7 +1638,8 @@ export function AgendaManager({
 
     const ontem = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 
-    const [{ data: todayAppts }, { data: revenueRows }, { data: homeRows }, { data: quoteRows }, ...availability] = await Promise.all([
+    const respostas = await Promise.all([
+      // (a ordem casa com a desestruturação logo abaixo)
       supabase
         .from("appointments")
         .select("id, starts_at, status, clients(full_name, phone)")
@@ -1658,6 +1680,9 @@ export function AgendaManager({
         supabase.rpc("get_availability", { p_salon: salonId, p_member: p.id, p_date: todayStr, p_duration: 30 }),
       ),
     ]);
+    // Aviso calculado sobre resposta que não veio seria chute: fica o anterior.
+    if (respostas.some(caiu)) return;
+    const [{ data: todayAppts }, { data: revenueRows }, { data: homeRows }, { data: quoteRows }, ...availability] = respostas;
 
     type TodayAppt = {
       id: string; starts_at: string; status: Status;
@@ -1729,27 +1754,76 @@ export function AgendaManager({
     });
   }, [supabase, salonId, pros]);
 
-  useEffect(() => { loadTodaySignals(); }, [loadTodaySignals]);
+  // Na abertura, aviso, espera e agenda entram juntos: chegando depois, o aviso
+  // empurrava a agenda bem na hora do toque. Se ele demorar, a agenda não espera.
+  const [abriu, setAbriu] = useState(false);
+  const extrasRef = useRef<Promise<unknown> | null>(null);
+  useEffect(() => {
+    extrasRef.current = Promise.allSettled([loadTodaySignals(), loadWaitlist()]);
+  }, [loadTodaySignals, loadWaitlist]);
+  useEffect(() => {
+    if (abriu || loading) return;
+    let vale = true;
+    const abrir = () => { if (vale) setAbriu(true); };
+    const limite = window.setTimeout(abrir, 1200);
+    extrasRef.current?.then(abrir);
+    return () => { vale = false; window.clearTimeout(limite); };
+  }, [abriu, loading]);
 
   const loadRef = useRef(load);
   useEffect(() => { loadRef.current = load; }, [load]);
   const loadTodaySignalsRef = useRef(loadTodaySignals);
   useEffect(() => { loadTodaySignalsRef.current = loadTodaySignals; }, [loadTodaySignals]);
+  const blocksRef = useRef(blocks);
+  useEffect(() => { blocksRef.current = blocks; }, [blocks]);
   useEffect(() => {
+    // Um agendamento só gera várias mudanças seguidas; espera assentar e busca
+    // uma vez.
+    let espera: number | undefined;
+    const atualizar = () => {
+      window.clearTimeout(espera);
+      espera = window.setTimeout(() => {
+        loadRef.current(true);
+        loadTodaySignalsRef.current();
+      }, 400);
+    };
+    let jaConectou = false;
     const channel = supabase
       .channel(`agenda:${salonId}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "appointments", filter: `salon_id=eq.${salonId}` },
-        () => { loadRef.current(); loadTodaySignalsRef.current(); },
+        atualizar,
       )
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "schedule_blocks", filter: `salon_id=eq.${salonId}` },
-        () => { loadRef.current(); loadTodaySignalsRef.current(); },
+        atualizar,
       )
-      .subscribe();
-    return () => { supabase.removeChannel(channel); };
+      .on(
+        // Linha apagada chega só com o id, então o filtro por salão não pega.
+        "postgres_changes",
+        { event: "DELETE", schema: "public", table: "schedule_blocks" },
+        (m) => { if (blocksRef.current.some((b) => b.id === m.old.id)) atualizar(); },
+      )
+      .subscribe((status) => {
+        if (status !== "SUBSCRIBED") return;
+        // Reconectou: o que mudou enquanto estava fora não é reenviado.
+        if (jaConectou) atualizar();
+        jaConectou = true;
+      });
+    // Celular bloqueado suspende a conexão: ao voltar, confere.
+    let saiuEm = 0;
+    const aoVoltar = () => {
+      if (document.visibilityState === "hidden") saiuEm = Date.now();
+      else if (saiuEm && Date.now() - saiuEm > 15_000) atualizar();
+    };
+    document.addEventListener("visibilitychange", aoVoltar);
+    return () => {
+      window.clearTimeout(espera);
+      document.removeEventListener("visibilitychange", aoVoltar);
+      supabase.removeChannel(channel);
+    };
   }, [supabase, salonId]);
 
   async function onStatusChange(a: Appt, status: Status) {
@@ -1965,6 +2039,7 @@ export function AgendaManager({
         </p>
       )}
 
+      {!abriu ? <EsqueletoAgenda /> : (<>
       {/* ── Sinais de hoje (cancelamento, atraso, vazios) ─── */}
       <AgendaSignalsBanner
         signals={todaySignals}
@@ -2085,6 +2160,17 @@ export function AgendaManager({
             <CircleNotch aria-hidden className="h-6 w-6 animate-spin text-muted-foreground" />
             <span className="sr-only">Carregando a agenda…</span>
           </div>
+        ) : falhou ? (
+          <Card role="alert" className="mx-auto mt-6 max-w-md p-8 text-center">
+            <Warning aria-hidden className="mx-auto h-7 w-7 text-amber-600" />
+            <p className="mt-3 font-semibold">Não conseguimos carregar a agenda</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Os agendamentos continuam salvos. Verifique a internet e tente de novo.
+            </p>
+            <Button className="mx-auto mt-4" onClick={() => { load(); loadTodaySignals(); loadWaitlist(); }}>
+              Tentar de novo
+            </Button>
+          </Card>
         ) : view === "mes" ? (
           <MonthView
             date={date} appts={appts} pros={pros} activePros={activePros}
@@ -2145,6 +2231,8 @@ export function AgendaManager({
           </>
         )}
       </div>
+
+      </>)}
 
       {/* ── Appointment detail modal ──────────────────────── */}
       <AnimatePresence>

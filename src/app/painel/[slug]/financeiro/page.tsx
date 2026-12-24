@@ -3,6 +3,7 @@ import { AccessDenied } from "@/components/AccessDenied";
 import { getMembershipBySlug, getEffectivePermissions } from "@/lib/salon";
 import { guardFeature } from "@/lib/subscription";
 import { createClient } from "@/lib/supabase/server";
+import { buscarTodos, carregar, carregarUma, exigir } from "@/lib/supabase/consulta";
 import type { Tables } from "@/lib/database.types";
 import { currentMonthBR, monthRangeBR } from "@/lib/utils";
 import { FinanceManager, type Receivable, type ServiceCatalogItem } from "./FinanceManager";
@@ -60,32 +61,42 @@ export default async function FinanceiroPage({
   const { start: lastMonthStart, end: lastMonthEnd } = monthRangeBR(lastClosedCmes);
 
   // ── caixa ──
-  const { data: openSession } = await supabase
-    .from("cash_sessions")
-    .select("*")
-    .eq("salon_id", salonId)
-    .is("closed_at", null)
-    .order("opened_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const { data: openSession } = await carregarUma(
+    supabase
+      .from("cash_sessions")
+      .select("*")
+      .eq("salon_id", salonId)
+      .is("closed_at", null)
+      .order("opened_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  );
 
   let transactions: Tables<"cash_transactions">[] = [];
   if (openSession) {
-    const { data: tx } = await supabase
-      .from("cash_transactions")
-      .select("*")
-      .eq("session_id", openSession.id)
-      .order("created_at", { ascending: false });
+    const { data: tx } = await carregarUma(
+      buscarTodos((de, ate) =>
+        supabase
+          .from("cash_transactions")
+          .select("*")
+          .eq("session_id", openSession.id)
+          .order("created_at", { ascending: false })
+          .order("id")
+          .range(de, ate),
+      ),
+    );
     transactions = tx ?? [];
   }
 
-  const { data: closedSessions } = await supabase
-    .from("cash_sessions")
-    .select("*")
-    .eq("salon_id", salonId)
-    .not("closed_at", "is", null)
-    .order("closed_at", { ascending: false })
-    .limit(8);
+  const { data: closedSessions } = await carregarUma(
+    supabase
+      .from("cash_sessions")
+      .select("*")
+      .eq("salon_id", salonId)
+      .not("closed_at", "is", null)
+      .order("closed_at", { ascending: false })
+      .limit(8),
+  );
 
   // ── nomes dos operadores que abriram/fecharam caixas ──
   const operatorIds = new Set<string>();
@@ -109,90 +120,62 @@ export default async function FinanceiroPage({
   }
 
   // ── comissões apuradas no período (atendimentos concluídos) ──
-  const { data: commRows } = await supabase
-    .from("appointment_services")
-    .select("commission_amount, appointments!inner(member_id, status, starts_at, salon_members(display_name, profiles(full_name)))")
-    .eq("salon_id", salonId)
-    .eq("appointments.status", "completed")
-    .gte("appointments.starts_at", periodStartIso)
-    .lte("appointments.starts_at", periodEndIso);
-
-  const earnedMap = new Map<string, { name: string; earned: number }>();
-  for (const r of commRows ?? []) {
-    const appt = r.appointments as unknown as {
-      member_id: string;
-      salon_members: { display_name: string | null; profiles: { full_name: string | null } | null } | null;
-    };
-    const key = appt.member_id;
-    const name = appt.salon_members?.display_name ?? appt.salon_members?.profiles?.full_name ?? "Profissional";
-    const cur = earnedMap.get(key) ?? { name, earned: 0 };
-    cur.earned += Number(r.commission_amount);
-    earnedMap.set(key, cur);
-  }
-
-  // ── comissões de uso de pacote no período ──
-  const { data: redRows } = await supabase
-    .from("package_redemptions")
-    .select("commission_amount, member_id, salon_members(display_name, profiles(full_name))")
-    .eq("salon_id", salonId)
-    .gte("used_at", periodStartIso)
-    .lte("used_at", periodEndIso)
-    .not("member_id", "is", null);
-  for (const r of redRows ?? []) {
-    if (!r.member_id) continue;
-    const sm = r.salon_members as unknown as { display_name: string | null; profiles: { full_name: string | null } | null } | null;
-    const name = sm?.display_name ?? sm?.profiles?.full_name ?? "Profissional";
-    const cur = earnedMap.get(r.member_id) ?? { name, earned: 0 };
-    cur.earned += Number(r.commission_amount);
-    earnedMap.set(r.member_id, cur);
-  }
+  // Somadas no banco: a lista de serviços de um mês cheio passa das 1.000 linhas
+  // que a API devolve por pedido, e a comissão saía a menos.
+  const { data: earnedRows } = await exigir(
+    supabase.rpc("commission_totals", { p_salon: salonId, p_from: periodStartIso, p_to: periodEndIso }),
+  );
 
   // ── já pago no período ──
-  const { data: payRows } = await supabase
-    .from("commission_payments")
-    .select("member_id, amount")
-    .eq("salon_id", salonId)
-    .eq("period_start", periodStartStr);
+  const { data: payRows } = await exigir(
+    supabase
+      .from("commission_payments")
+      .select("member_id, amount")
+      .eq("salon_id", salonId)
+      .eq("period_start", periodStartStr),
+  );
   const paidMap = new Map<string, number>();
   for (const p of payRows ?? []) {
     paidMap.set(p.member_id, (paidMap.get(p.member_id) ?? 0) + Number(p.amount));
   }
 
-  const commissions = Array.from(earnedMap.entries())
-    .map(([member_id, v]) => ({ member_id, name: v.name, earned: v.earned, paid: paidMap.get(member_id) ?? 0 }))
+  const commissions = (earnedRows ?? [])
+    .map((r) => ({
+      member_id: r.member_id,
+      name: r.name,
+      earned: Number(r.earned),
+      paid: paidMap.get(r.member_id) ?? 0,
+    }))
     .sort((a, b) => b.earned - a.earned);
 
   // Atendimentos de hoje ainda não pagos (para "Receber de uma cliente")
-  const { data: receivableRaw } = await supabase.rpc("receivable_today" as never, {
-    p_salon: salonId,
-  } as never);
+  const { data: receivableRaw } = await carregarUma(
+    supabase.rpc("receivable_today" as never, { p_salon: salonId } as never),
+  );
   const receivable = (Array.isArray(receivableRaw) ? receivableRaw : []) as Receivable[];
 
   // Produtos de revenda (atalho de venda no caixa)
-  const { data: resaleRaw } = await supabase
-    .from("products")
-    .select("id, name, sale_price, quantity")
-    .eq("salon_id", salonId)
-    .eq("is_active", true)
-    .eq("is_resale", true)
-    .order("name");
+  const { data: resaleRaw } = await carregarUma(
+    supabase
+      .from("products")
+      .select("id, name, sale_price, quantity")
+      .eq("salon_id", salonId)
+      .eq("is_active", true)
+      .eq("is_resale", true)
+      .order("name"),
+  );
   const resaleProducts = (resaleRaw ?? []) as { id: string; name: string; sale_price: number; quantity: number }[];
 
   // Catálogo de serviços (pra adicionar serviço extra ao fechar o checkout)
-  const { data: servicesRaw } = await supabase
-    .from("services")
-    .select("id, name, price")
-    .eq("salon_id", salonId)
-    .eq("is_active", true)
-    .order("name");
+  const { data: servicesRaw } = await carregarUma(
+    supabase.from("services").select("id, name, price").eq("salon_id", salonId).eq("is_active", true).order("name"),
+  );
   const services = (servicesRaw ?? []) as ServiceCatalogItem[];
 
   // ── desconto no caixa (config do salão + permissão do usuário) ──
-  const { data: salonCfg } = await supabase
-    .from("salons")
-    .select("cash_discount_enabled, cash_max_discount_percent")
-    .eq("id", salonId)
-    .maybeSingle();
+  const { data: salonCfg } = await carregarUma(
+    supabase.from("salons").select("cash_discount_enabled, cash_max_discount_percent").eq("id", salonId).maybeSingle(),
+  );
   const canDiscount = !!salonCfg?.cash_discount_enabled && perms.has("cash.discount");
   const maxDiscountPercent = Number(salonCfg?.cash_max_discount_percent ?? 0);
   // Abas opcionais do caixa: comissões e custos fixos (o dono libera por pessoa).
@@ -200,7 +183,7 @@ export default async function FinanceiroPage({
   const canViewFixed = perms.has("cash.fixed.view");
 
   // ── fixos ──
-  const [{ data: fixedCostsRaw }, { data: chairRaw }, { data: pkgsRaw }] = await Promise.all([
+  const [{ data: fixedCostsRaw }, { data: chairRaw }, { data: pkgsRaw }] = await carregar([
     supabase
       .from("fixed_costs" as never)
       .select("id, name, amount, due_day, type, is_active")
@@ -213,11 +196,15 @@ export default async function FinanceiroPage({
       .eq("salon_id", salonId)
       .not("chair_rent_amount", "is", null)
       .gt("chair_rent_amount", 0),
-    supabase
-      .from("client_packages")
-      .select("price")
-      .eq("salon_id", salonId)
-      .eq("status", "active"),
+    buscarTodos((de, ate) =>
+      supabase
+        .from("client_packages")
+        .select("price")
+        .eq("salon_id", salonId)
+        .eq("status", "active")
+        .order("id")
+        .range(de, ate),
+    ),
   ]);
 
   const fixedCosts = ((fixedCostsRaw ?? []) as FixedCost[]);

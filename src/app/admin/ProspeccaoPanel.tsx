@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { buscarTodos } from "@/lib/supabase/consulta";
 import { Button, Card, Input, Label, Select, Textarea } from "@/components/ui";
 import { MotionModal } from "@/components/MotionModal";
 import { AnimatePresence } from "framer-motion";
@@ -206,10 +207,9 @@ export function ProspeccaoPanel() {
   async function load() {
     setLoading(true);
     const supabase = createClient();
-    const { data } = await supabase
-      .from("growth_leads")
-      .select("*")
-      .order("updated_at", { ascending: false });
+    const { data } = await buscarTodos((de, ate) =>
+      supabase.from("growth_leads").select("*").order("updated_at", { ascending: false }).order("id").range(de, ate),
+    );
     setLeads((data as Lead[]) ?? []);
     setLoading(false);
   }

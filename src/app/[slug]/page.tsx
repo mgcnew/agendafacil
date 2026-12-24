@@ -2,6 +2,7 @@ import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { carregarUma } from "@/lib/supabase/consulta";
 import { JsonLd } from "@/components/InlineScript";
 import {
   seoTitle,
@@ -24,7 +25,8 @@ export const dynamic = "force-dynamic";
  */
 const getSalon = cache(async (slug: string) => {
   const supabase = await createClient();
-  const { data } = await supabase.rpc("public_salon", { p_slug: slug });
+  // Queda de conexão não é "salão não encontrado" (o Google tiraria do índice).
+  const { data } = await carregarUma(supabase.rpc("public_salon", { p_slug: slug }));
   return data?.[0] ?? null;
 });
 

@@ -63,15 +63,23 @@ export function NotificationBell({ salonId, initialItems }: { salonId: string; i
   // Realtime: qualquer mudança em appointments do salão → recarrega (a linha
   // de notificação é inserida na mesma transação, então já estará lá).
   useEffect(() => {
+    let espera: number | undefined;
     const channel = supabase
       .channel(`notif:${salonId}`)
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "appointments", filter: `salon_id=eq.${salonId}` },
-        () => { refetch(); },
+        () => {
+          // Várias mudanças seguidas viram uma busca só.
+          window.clearTimeout(espera);
+          espera = window.setTimeout(refetch, 400);
+        },
       )
       .subscribe();
-    return () => { supabase.removeChannel(channel); };
+    return () => {
+      window.clearTimeout(espera);
+      supabase.removeChannel(channel);
+    };
   }, [supabase, salonId, refetch]);
 
   // Fecha ao clicar fora.

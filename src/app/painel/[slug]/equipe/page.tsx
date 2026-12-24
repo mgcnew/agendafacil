@@ -4,6 +4,7 @@ import { getMembershipBySlug, getEffectivePermissions } from "@/lib/salon";
 import { getAccessStatus } from "@/lib/subscription";
 import { planAllowsHref, permissoesVisiveis } from "@/lib/plans";
 import { createClient } from "@/lib/supabase/server";
+import { carregar } from "@/lib/supabase/consulta";
 import { TeamManager } from "./TeamManager";
 
 export const dynamic = "force-dynamic";
@@ -32,7 +33,7 @@ export default async function EquipePage({
 
   const supabase = await createClient();
   const [{ data: members }, { data: permissions }, { data: roleDefaults }, { data: invites }, { data: services }, { data: profSvc }] =
-    await Promise.all([
+    await carregar([
       supabase
         .from("salon_members")
         .select("*, profiles(full_name, email)")

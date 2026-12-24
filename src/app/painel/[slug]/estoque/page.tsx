@@ -3,6 +3,7 @@ import { AccessDenied } from "@/components/AccessDenied";
 import { getMembershipBySlug, getEffectivePermissions } from "@/lib/salon";
 import { guardFeature } from "@/lib/subscription";
 import { createClient } from "@/lib/supabase/server";
+import { carregar } from "@/lib/supabase/consulta";
 import { buildProductInsightMap, type ProductInsightRow } from "@/lib/productInsights";
 import { InventoryManager } from "./InventoryManager";
 import { MOVEMENTS_PAGE_SIZE, type Movement } from "./types";
@@ -27,7 +28,7 @@ export default async function EstoquePage({
   await guardFeature(slug, "/estoque");
 
   const supabase = await createClient();
-  const [{ data: products }, { data: movements }, { data: insightRows }] = await Promise.all([
+  const [{ data: products }, { data: movements }, { data: insightRows }] = await carregar([
     supabase.from("products").select("*").eq("salon_id", membership.salon_id).order("name"),
     supabase
       .from("stock_movements")

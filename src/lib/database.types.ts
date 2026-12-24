@@ -3510,6 +3510,14 @@ export type Database = {
         Args: { p_client: string; p_end: string; p_start: string }
         Returns: boolean
       }
+      commission_totals: {
+        Args: { p_salon: string; p_from: string; p_to: string; p_member?: string }
+        Returns: {
+          member_id: string
+          name: string
+          earned: number
+        }[]
+      }
       clients_overview: {
         Args: { p_salon: string }
         Returns: {

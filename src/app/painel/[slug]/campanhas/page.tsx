@@ -3,6 +3,7 @@ import { AccessDenied } from "@/components/AccessDenied";
 import { getMembershipBySlug, getEffectivePermissions } from "@/lib/salon";
 import { guardFeature } from "@/lib/subscription";
 import { createClient } from "@/lib/supabase/server";
+import { carregar } from "@/lib/supabase/consulta";
 import { CampaignsManager } from "./CampaignsManager";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +24,7 @@ export default async function CampanhasPage({
   }
 
   const supabase = await createClient();
-  const [{ data: campaigns }, { data: services }, { data: campaignServices }, { data: performanceRows }] = await Promise.all([
+  const [{ data: campaigns }, { data: services }, { data: campaignServices }, { data: performanceRows }] = await carregar([
     supabase
       .from("campaigns")
       .select("*")

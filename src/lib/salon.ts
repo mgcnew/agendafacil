@@ -1,5 +1,7 @@
 import { cache } from "react";
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
+import { carregar, carregarUma, FalhaDeConexao } from "@/lib/supabase/consulta";
 import { getJwks } from "@/lib/supabase/jwks";
 import type { Tables, Enums } from "@/lib/database.types";
 
@@ -28,18 +30,19 @@ export const getMyMemberships = cache(
   async (): Promise<MembershipWithSalon[]> => {
     const supabase = await createClient();
     const jwks = await getJwks();
-    const { data: claimsData } = await supabase.auth.getClaims(
+    const { data: claimsData, error: claimsError } = await supabase.auth.getClaims(
       undefined,
       jwks ? { jwks } : undefined,
     );
     const userId = claimsData?.claims?.sub;
+    // Sem conseguir renovar a sessão por queda de rede, "sem salão" mandaria a
+    // dona para a tela de criar um salão novo.
+    if (claimsError && isAuthRetryableFetchError(claimsError)) throw new FalhaDeConexao(claimsError.message);
     if (!userId) return [];
 
-    const { data } = await supabase
-      .from("salon_members")
-      .select("*, salons(*)")
-      .eq("profile_id", userId)
-      .eq("is_active", true);
+    const { data } = await carregarUma(
+      supabase.from("salon_members").select("*, salons(*)").eq("profile_id", userId).eq("is_active", true),
+    );
 
     return (data as MembershipWithSalon[] | null) ?? [];
   },
@@ -67,7 +70,7 @@ async function getPermissionKeys(): Promise<string[]> {
     return permissoesCache.keys;
   }
   const supabase = await createClient();
-  const { data } = await supabase.from("permissions").select("key");
+  const { data } = await carregarUma(supabase.from("permissions").select("key"));
   const keys = (data ?? []).map((p) => p.key);
   if (keys.length) permissoesCache = { keys, em: Date.now() };
   return keys;
@@ -86,7 +89,7 @@ export const getEffectivePermissions = cache(async function (
   if (member.role === "owner") return new Set(await getPermissionKeys());
 
   // 1) defaults globais do cargo  2) ajuste por cargo do salão  3) override por pessoa
-  const [{ data: roleDefaults }, { data: salonRole }, { data: overrides }] = await Promise.all([
+  const [{ data: roleDefaults }, { data: salonRole }, { data: overrides }] = await carregar([
     supabase.from("role_permissions").select("permission_key, allowed").eq("role", member.role),
     supabase
       .from("salon_role_permissions")

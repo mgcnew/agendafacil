@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import { PWARegister } from "@/components/PWARegister";
+import { AvisoVersaoNova } from "@/components/AvisoVersaoNova";
 import { MotionProvider } from "@/components/MotionProvider";
 import { SITE_URL } from "@/lib/siteUrl";
 
@@ -124,6 +125,7 @@ export default function RootLayout({
     >
       <body className="min-h-full flex flex-col bg-background text-foreground font-body">
         <MotionProvider>{children}</MotionProvider>
+        <AvisoVersaoNova />
         <PWARegister />
       </body>
     </html>

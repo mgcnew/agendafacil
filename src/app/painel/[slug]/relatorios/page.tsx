@@ -3,6 +3,7 @@ import { AccessDenied } from "@/components/AccessDenied";
 import { getMembershipBySlug, getEffectivePermissions } from "@/lib/salon";
 import { guardFeature } from "@/lib/subscription";
 import { createClient } from "@/lib/supabase/server";
+import { carregar } from "@/lib/supabase/consulta";
 import { currentMonthBR, monthRangeBR } from "@/lib/utils";
 import { ReportsView, type ReportData, type Identidades } from "./ReportsView";
 
@@ -39,7 +40,7 @@ export default async function RelatoriosPage({
 
   const supabase = await createClient();
   // report_overview ainda não está no database.types.ts (função nova) — cast local.
-  const [res, prevRes, { data: svcRows }, { data: memberRows }] = await Promise.all([
+  const [res, prevRes, { data: svcRows }, { data: memberRows }] = await carregar([
     supabase.rpc("report_overview" as never, {
       p_salon: membership.salon_id,
       p_from: start,

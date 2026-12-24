@@ -6,6 +6,7 @@ import { AnimatePresence } from "framer-motion";
 import { MotionModal } from "@/components/MotionModal";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import { buscarTodos, caiu } from "@/lib/supabase/consulta";
 import { Button, Card, Input, Label, Select } from "@/components/ui";
 import { tablistKeys } from "@/lib/tablistKeys";
 import { formatBRL, formatTime, formatDate } from "@/lib/utils";
@@ -2040,6 +2041,7 @@ function CommissionModal({
   const supabase = createClient();
   const [loading, setLoading] = useState(true);
   const [lines, setLines] = useState<CommissionLine[]>([]);
+  const [falhou, setFalhou] = useState(false);
   const [phone, setPhone] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
   const [busyPdf, setBusyPdf] = useState(false);
@@ -2057,15 +2059,19 @@ function CommissionModal({
 
   useEffect(() => {
     (async () => {
-      const [{ data: svcRows }, { data: redRows }, { data: details }] = await Promise.all([
-        supabase
-          .from("appointment_services")
-          .select("name, price, commission_amount, commission_percent, appointments!inner(starts_at, member_id, status, clients(full_name))")
-          .eq("salon_id", salonId)
-          .eq("appointments.member_id", comm.member_id)
-          .eq("appointments.status", "completed")
-          .gte("appointments.starts_at", period.startIso)
-          .lte("appointments.starts_at", period.endIso),
+      const [svc, red, { data: details }] = await Promise.all([
+        buscarTodos((de, ate) =>
+          supabase
+            .from("appointment_services")
+            .select("name, price, commission_amount, commission_percent, appointments!inner(starts_at, member_id, status, clients(full_name))")
+            .eq("salon_id", salonId)
+            .eq("appointments.member_id", comm.member_id)
+            .eq("appointments.status", "completed")
+            .gte("appointments.starts_at", period.startIso)
+            .lte("appointments.starts_at", period.endIso)
+            .order("id")
+            .range(de, ate),
+        ),
         supabase
           .from("package_redemptions")
           .select("used_at, commission_amount, client_packages(name)")
@@ -2080,6 +2086,15 @@ function CommissionModal({
           .eq("member_id", comm.member_id)
           .maybeSingle(),
       ]);
+      // Recibo sem todas as linhas não bate com o total: melhor avisar.
+      if (caiu(svc) || caiu(red)) {
+        setErr("Não conseguimos carregar o detalhe desta comissão. Verifique a internet, feche e abra de novo.");
+        setFalhou(true);
+        setLoading(false);
+        return;
+      }
+      const svcRows = svc.data;
+      const redRows = red.data;
 
       const collected: (CommissionLine & { _iso: string })[] = [];
       for (const r of svcRows ?? []) {
@@ -2145,7 +2160,7 @@ function CommissionModal({
   }
 
   const waHref = (() => {
-    if (!phone) return null;
+    if (!phone || falhou) return null;
     const digits = phone.replace(/\D/g, "");
     if (!digits) return null;
     const full = digits.length <= 11 ? `55${digits}` : digits;
@@ -2174,7 +2189,7 @@ function CommissionModal({
 
           {loading ? (
             <div className="grid place-items-center py-10"><CircleNotch className="h-6 w-6 animate-spin text-muted-foreground" /></div>
-          ) : lines.length === 0 ? (
+          ) : falhou ? null : lines.length === 0 ? (
             <p className="text-sm text-muted-foreground py-6 text-center">Nenhum serviço apurado no período.</p>
           ) : (
             <div className="rounded-[var(--radius)] border border-border divide-y divide-border">
@@ -2269,7 +2284,7 @@ function CommissionModal({
             </p>
           )}
           <div className="flex gap-2">
-            <Button variant="outline" onClick={downloadPdf} disabled={busyPdf || loading} className="flex-1">
+            <Button variant="outline" onClick={downloadPdf} disabled={busyPdf || loading || falhou} className="flex-1">
               {busyPdf ? <CircleNotch className="h-4 w-4 animate-spin" /> : <DownloadSimple className="h-4 w-4" />} Comprovante
             </Button>
             {waHref ? (
@@ -2574,17 +2589,26 @@ function SessionDetailModal({
   const supabase = createClient();
   const [loading, setLoading] = useState(true);
   const [txs, setTxs] = useState<Tx[]>([]);
+  const [falhou, setFalhou] = useState(false);
   const [busyPdf, setBusyPdf] = useState(false);
   const [reopening, setReopening] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
-    supabase
-      .from("cash_transactions")
-      .select("*")
-      .eq("session_id", session.id)
-      .order("created_at", { ascending: false })
-      .then(({ data }) => { setTxs(data ?? []); setLoading(false); });
+    buscarTodos((de, ate) =>
+      supabase
+        .from("cash_transactions")
+        .select("*")
+        .eq("session_id", session.id)
+        .order("created_at", { ascending: false })
+        .order("id")
+        .range(de, ate),
+    ).then((r) => {
+      if (r.error) setErr("Não conseguimos carregar os lançamentos deste caixa. Verifique a internet, feche e abra de novo.");
+      setFalhou(!!r.error);
+      setTxs(r.data ?? []);
+      setLoading(false);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session.id]);
 
@@ -2671,6 +2695,8 @@ function SessionDetailModal({
 
         {loading ? (
           <div className="grid place-items-center py-16"><CircleNotch className="h-6 w-6 animate-spin text-muted-foreground" /></div>
+        ) : falhou ? (
+          <p role="alert" className="p-8 text-center text-sm text-muted-foreground">{err}</p>
         ) : (
           <div className="flex-1 overflow-auto p-5 space-y-4">
             {/* Resumo financeiro */}

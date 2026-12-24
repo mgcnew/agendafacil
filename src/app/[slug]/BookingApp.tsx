@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { carregar, carregarUma } from "@/lib/supabase/consulta";
 import NextImage from "next/image";
 import { Button, Card, Input, Label, Select, Textarea } from "@/components/ui";
 import { AnimatePresence } from "framer-motion";
@@ -223,11 +224,14 @@ export function BookingApp({ salon }: { salon: Salon }) {
   const [categories, setCategories] = useState<Category[]>([]);
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [loadingServices, setLoadingServices] = useState(true);
+  const [catalogoFalhou, setCatalogoFalhou] = useState(false);
+  const [tentativaCatalogo, setTentativaCatalogo] = useState(0);
   const [slots, setSlots] = useState<string[]>([]);
   const [slot, setSlot] = useState<string | null>(null);
   const [anyPro, setAnyPro] = useState(false);
   const [slotProMap, setSlotProMap] = useState<Record<string, Professional>>({});
   const [loadingSlots, setLoadingSlots] = useState(false);
+  const [slotsFalhou, setSlotsFalhou] = useState(false);
   // service_id → desconto % ativo hoje (campanhas)
   const [discounts, setDiscounts] = useState<Record<string, number>>({});
 
@@ -387,28 +391,38 @@ export function BookingApp({ salon }: { salon: Salon }) {
     }
   }, [eligiblePros, pro]);
 
-  // carrega serviços e sessão
+  // Serviços, equipe e descontos vêm juntos ou não vêm: com um deles faltando
+  // a cliente veria preço cheio, ou "este salão não cadastrou serviços".
   useEffect(() => {
-    supabase.rpc("public_services", { p_salon: salon.id }).then(({ data }) => {
-      setServices((data as Service[]) ?? []);
-      setLoadingServices(false);
-    });
+    let vivo = true;
+    carregar([
+      supabase.rpc("public_services", { p_salon: salon.id }),
+      supabase.rpc("public_professionals", { p_salon: salon.id }),
+      supabase.rpc("public_professional_services", { p_salon: salon.id }),
+      supabase.rpc("public_campaign_discounts", { p_salon: salon.id }),
+    ])
+      .then(([svc, equipe, vinculos, descontos]) => {
+        if (!vivo) return;
+        setServices((svc.data as Service[]) ?? []);
+        setPros((equipe.data as Professional[]) ?? []);
+        setProSvc((vinculos.data as { member_id: string; service_id: string }[]) ?? []);
+        const map: Record<string, number> = {};
+        for (const r of (descontos.data as { service_id: string; discount_percent: number }[]) ?? []) {
+          map[r.service_id] = Number(r.discount_percent);
+        }
+        setDiscounts(map);
+        setCatalogoFalhou(false);
+        setLoadingServices(false);
+        setProsLoaded(true);
+      })
+      .catch(() => { if (vivo) setCatalogoFalhou(true); });
+    return () => { vivo = false; };
+  }, [supabase, salon.id, tentativaCatalogo]);
+
+  // carrega a sessão e o que é enfeite (categorias, galeria)
+  useEffect(() => {
     supabase.rpc("public_service_categories" as never, { p_salon: salon.id } as never).then(({ data }) => {
       setCategories((data as unknown as Category[]) ?? []);
-    });
-    supabase.rpc("public_professionals", { p_salon: salon.id }).then(({ data }) => {
-      setPros((data as Professional[]) ?? []);
-      setProsLoaded(true);
-    });
-    supabase.rpc("public_professional_services", { p_salon: salon.id }).then(({ data }) => {
-      setProSvc((data as { member_id: string; service_id: string }[]) ?? []);
-    });
-    supabase.rpc("public_campaign_discounts", { p_salon: salon.id }).then(({ data }) => {
-      const map: Record<string, number> = {};
-      for (const r of (data as { service_id: string; discount_percent: number }[]) ?? []) {
-        map[r.service_id] = Number(r.discount_percent);
-      }
-      setDiscounts(map);
     });
     supabase
       .from("salon_gallery")
@@ -462,18 +476,18 @@ export function BookingApp({ salon }: { salon: Salon }) {
       if (anyPro) {
         const res = await Promise.all(
           eligiblePros.map((p) =>
-            supabase
-              .rpc("get_availability", { p_salon: salon.id, p_member: p.id, p_date: d, p_duration: totalDuration })
-              .then(({ data }) => ({ p, s: (data as string[]) ?? [] })),
+            carregarUma(
+              supabase.rpc("get_availability", { p_salon: salon.id, p_member: p.id, p_date: d, p_duration: totalDuration }),
+            ).then(({ data }) => ({ p, s: (data as string[]) ?? [] })),
           ),
         );
         const map: Record<string, Professional> = {};
         for (const { p, s } of res) for (const x of s) if (!map[x]) map[x] = p;
         return { slots: Object.keys(map).sort(), map };
       }
-      const { data } = await supabase.rpc("get_availability", {
-        p_salon: salon.id, p_member: pro!.id, p_date: d, p_duration: totalDuration,
-      });
+      const { data } = await carregarUma(
+        supabase.rpc("get_availability", { p_salon: salon.id, p_member: pro!.id, p_date: d, p_duration: totalDuration }),
+      );
       return { slots: (data as string[]) ?? [], map: {} };
     })();
     // Erro não fica no cache: a próxima tentativa consulta de novo.
@@ -496,6 +510,7 @@ export function BookingApp({ salon }: { salon: Salon }) {
     if (!totalDuration || (!pro && !anyPro)) return;
     setLoadingSlots(true);
     setSlot(null);
+    setSlotsFalhou(false);
     setProximoLivre(null);
     const pedido = date;
     try {
@@ -504,6 +519,10 @@ export function BookingApp({ salon }: { salon: Salon }) {
       if (pedido !== dateRef.current) return;
       setSlotProMap(r.map);
       setSlots(r.slots);
+    } catch {
+      if (pedido !== dateRef.current) return;
+      setSlots([]);
+      setSlotsFalhou(true);
     } finally {
       if (pedido === dateRef.current) setLoadingSlots(false);
     }
@@ -530,7 +549,7 @@ export function BookingApp({ salon }: { salon: Salon }) {
   // Dia escolhido sem vaga: procura o próximo com horário (até ~1 mês),
   // em lotes de uma semana para não disparar tudo de uma vez.
   useEffect(() => {
-    if (step !== "time" || loadingSlots || slots.length > 0 || !totalDuration || (!pro && !anyPro)) return;
+    if (step !== "time" || loadingSlots || slotsFalhou || slots.length > 0 || !totalDuration || (!pro && !anyPro)) return;
     let vivo = true;
     (async () => {
       for (let semana = 0; semana < 4 && vivo; semana++) {
@@ -542,11 +561,16 @@ export function BookingApp({ salon }: { salon: Salon }) {
           setProximoLivre({ date: dias[i], first: rs[i]!.slots[0] });
           return;
         }
+        // Dia que não respondeu não é dia cheio: não dá para dizer "nenhum".
+        if (rs.some((r) => !r)) {
+          setSlotsFalhou(true);
+          return;
+        }
       }
       if (vivo) setProximoLivre("nenhum");
     })();
     return () => { vivo = false; };
-  }, [step, loadingSlots, slots.length, date, fetchDay, totalDuration, pro, anyPro]);
+  }, [step, loadingSlots, slotsFalhou, slots.length, date, fetchDay, totalDuration, pro, anyPro]);
 
   // sugestões de produto (revenda) para os serviços escolhidos
   useEffect(() => {
@@ -1355,7 +1379,18 @@ export function BookingApp({ salon }: { salon: Salon }) {
             </div>
           )}
 
-          {loadingServices ? (
+          {catalogoFalhou ? (
+            <Card role="alert" className="p-6 text-center text-sm text-muted-foreground">
+              <p>Não conseguimos carregar os serviços. Verifique sua internet.</p>
+              <Button
+                size="sm"
+                className="mx-auto mt-4"
+                onClick={() => { setCatalogoFalhou(false); setTentativaCatalogo((n) => n + 1); }}
+              >
+                Tentar de novo
+              </Button>
+            </Card>
+          ) : loadingServices ? (
             <div className="py-10 grid place-items-center text-muted-foreground">
               <CircleNotch className="h-6 w-6 animate-spin" />
             </div>
@@ -1558,6 +1593,11 @@ export function BookingApp({ salon }: { salon: Salon }) {
             <div className="py-10 grid place-items-center text-muted-foreground">
               <CircleNotch className="h-6 w-6 animate-spin" />
             </div>
+          ) : slotsFalhou ? (
+            <Card role="alert" className="p-6 text-center text-sm text-muted-foreground">
+              <p>Não conseguimos carregar os horários. Verifique sua internet.</p>
+              <Button size="sm" className="mx-auto mt-4" onClick={loadSlots}>Tentar de novo</Button>
+            </Card>
           ) : slots.length === 0 ? (
             <Card className="p-6 text-center text-sm text-muted-foreground space-y-3">
               <p>Sem horários livres nesse dia.</p>

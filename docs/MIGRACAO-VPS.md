@@ -121,9 +121,6 @@ Escolha um horário com o salão fechado e avise antes. Reserve duas horas.
    DOMINIO_APP=zulan.com.br
    DOMINIO_API=api.zulan.com.br
    DOMINIO_REDIR=www.zulan.com.br
-   ASAAS_API_KEY='...produção...'
-   ASAAS_BASE_URL=https://api.asaas.com/v3
-   ASAAS_WEBHOOK_TOKEN=...produção...
    APP_IMAGE=zulan-app:local
    ```
 3. **Copiar de novo e subir:**
@@ -133,7 +130,9 @@ Escolha um horário com o salão fechado e avise antes. Reserve duas horas.
    ```
 4. **DNS:** `@` e `www` viram registros `A` para a VPS. Não mexa nos registros do Resend.
 5. **`./verificar.sh`** até dar tudo certo. O certificado pode levar alguns minutos.
-6. **Asaas (produção):** confira se o webhook é `https://zulan.com.br/api/asaas/webhook`.
+6. **Asaas (produção):** `./ligar-asaas.sh /caminho/chave.txt`. Pode ficar para outro dia: ver
+   "Ligar a cobrança de verdade" em [BILLING-ASAAS.md](BILLING-ASAAS.md). Até lá o site segue no sandbox:
+   ninguém deve clicar em Assinar.
 7. **Salão:** entrar de novo, **ler o QR do WhatsApp** e reativar as notificações se não chegarem.
 8. **`./05-ligar-jobs.sh`** — só agora. A partir daqui o sistema fala com clientes.
 9. Fazer um agendamento de ponta a ponta com o salão, e rodar `./backup.sh`.
@@ -204,7 +203,8 @@ em `lib.sh`, faça backup e rode `./01-preparar.sh && ./dc up -d`. Teste antes n
 ## Achado à parte: atualização ao vivo desligada
 
 A publicação `supabase_realtime` está **sem nenhuma tabela** na nuvem, então a agenda e o sino não
-recebem atualização ao vivo hoje. A VPS vai nascer igual. É um conserto separado da migração.
+recebem atualização ao vivo hoje. Corrigido para a VPS pela migração `20261225_comissoes_e_ao_vivo.sql`, que o
+`03-restaurar.sh` aplica. Na nuvem continua desligada. Detalhes em [DESEMPENHO.md](DESEMPENHO.md).
 
 ## Para o Claude que continuar daqui
 

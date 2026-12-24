@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { buscarTodos, caiu } from "@/lib/supabase/consulta";
 import { MotionModal } from "@/components/MotionModal";
 import { Card } from "@/components/ui";
 import { CircleNotch, Check, Warning } from "@phosphor-icons/react/dist/ssr";
@@ -50,7 +51,7 @@ export function QuickAppointment({
 
     (async () => {
       setErro(false);
-      const [{ data: pros }, { data: services }, { data: clients }, { data: discountRows }, { data: proSvcRows }] =
+      const respostas =
         await Promise.all([
           supabase
             .from("salon_members")
@@ -62,27 +63,33 @@ export function QuickAppointment({
             .select("id, name, duration_min, price, commission_percent, color, allows_home_service")
             .eq("salon_id", salonId)
             .eq("is_active", true),
-          supabase
-            .from("clients")
-            .select("id, full_name, phone, cep, street, street_number, complement, neighborhood, city, state, distance_km")
-            .eq("salon_id", salonId)
-            .order("full_name"),
+          buscarTodos((de, ate) =>
+            supabase
+              .from("clients")
+              .select("id, full_name, phone, cep, street, street_number, complement, neighborhood, city, state, distance_km")
+              .eq("salon_id", salonId)
+              .order("full_name")
+              .order("id")
+              .range(de, ate),
+          ),
           supabase.rpc("public_campaign_discounts", { p_salon: salonId }),
           supabase
             .from("professional_services")
             .select("member_id")
             .eq("salon_id", salonId),
+          supabase
+            .from("salons")
+            .select("home_service_enabled, home_first_km_fee, home_extra_km_fee")
+            .eq("id", salonId)
+            .maybeSingle(),
         ]);
-
-      const { data: cfg } = await supabase
-        .from("salons")
-        .select("home_service_enabled, home_first_km_fee, home_extra_km_fee")
-        .eq("id", salonId)
-        .maybeSingle();
+      const [{ data: pros }, { data: services }, { data: clients }, { data: discountRows }, { data: proSvcRows }, { data: cfg }] =
+        respostas;
 
       if (!vivo) return;
 
-      if (!pros || !services) {
+      // Sem a lista de clientes a pessoa cadastraria de novo quem já existe.
+      if (respostas.some(caiu) || !pros || !services) {
         setErro(true);
         return;
       }

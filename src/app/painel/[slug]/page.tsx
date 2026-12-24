@@ -5,6 +5,7 @@ import { getMembershipBySlug, getEffectivePermissions } from "@/lib/salon";
 import { getAccessStatus } from "@/lib/subscription";
 import { planAllowsHref } from "@/lib/plans";
 import { createClient } from "@/lib/supabase/server";
+import { carregarUma, exigir } from "@/lib/supabase/consulta";
 import { formatBRL, formatTime, formatDate, startOfTodayBR, startOfTomorrowBR, currentMonthBR, monthRangeBR } from "@/lib/utils";
 import { daysUntil } from "@/lib/signals/rules";
 import { CalendarDots, Wallet, Package, UserCheck, CaretRight, Cake, Plus, CheckCircle, Clock, ArrowSquareOut } from "@phosphor-icons/react/dist/ssr";
@@ -49,19 +50,22 @@ export default async function DashboardPage({
   // Tudo que não depende de outra busca sai num lote só: cada ida ao banco em
   // fila somava uma volta inteira ao tempo de abrir a página.
   const [
-    { data: todayAppts }, { count: clientsCount }, { data: profile }, { data: activePkgs },
+    { data: todayAppts }, { data: profile }, { data: activePkgs },
     { data: reactRaw }, { data: bdayRaw }, { data: tomorrowAppts },
-    { data: notifRaw }, { data: unseenRaw }, access, perms, onboardingCounts,
+    { data: notifRaw }, { data: unseenRaw }, access, perms, onboarding,
   ] =
     await Promise.all([
-      supabase
-        .from("appointments")
-        .select("id, starts_at, status, total_price, member_id, client_id, inspiration_gallery_ids, clients(full_name, alert_summary, photo_url), salon_members(display_name), appointment_services(name, price, duration_min)")
-        .eq("salon_id", salonId)
-        .gte("starts_at", startDay)
-        .lt("starts_at", endDay)
-        .order("starts_at"),
-      supabase.from("clients").select("id", { count: "exact", head: true }).eq("salon_id", salonId),
+      // Só a agenda do dia derruba a página se falhar: "0 atendimentos" por
+      // queda de conexão engana. O resto é acessório e some sozinho.
+      carregarUma(
+        supabase
+          .from("appointments")
+          .select("id, starts_at, status, total_price, member_id, client_id, inspiration_gallery_ids, clients(full_name, alert_summary, photo_url), salon_members(display_name), appointment_services(name, price, duration_min)")
+          .eq("salon_id", salonId)
+          .gte("starts_at", startDay)
+          .lt("starts_at", endDay)
+          .order("starts_at"),
+      ),
       supabase.from("profiles").select("full_name").eq("id", membership.profile_id).maybeSingle(),
       // Pacotes ativos — para o card lateral "Pacotes ativos"
       supabase
@@ -96,13 +100,15 @@ export default async function DashboardPage({
       supabase.rpc("unseen_product_updates" as never),
       getAccessStatus(slug),
       getEffectivePermissions(salonId, membership),
-      // Primeiros passos (só o dono, até concluir ou dispensar)
+      // Primeiros passos (só o dono, até concluir ou dispensar). Só pergunta se
+      // existe: contar a agenda inteira confere a permissão linha a linha.
       needsOnboarding
         ? Promise.all([
-            supabase.from("services").select("id", { count: "exact", head: true }).eq("salon_id", salonId).eq("is_active", true).gt("price", 0),
-            supabase.from("salon_members").select("id", { count: "exact", head: true }).eq("salon_id", salonId),
-            supabase.from("salon_invites").select("id", { count: "exact", head: true }).eq("salon_id", salonId),
-            supabase.from("appointments").select("id", { count: "exact", head: true }).eq("salon_id", salonId),
+            supabase.from("services").select("id").eq("salon_id", salonId).eq("is_active", true).gt("price", 0).limit(1),
+            supabase.from("clients").select("id").eq("salon_id", salonId).limit(1),
+            supabase.from("salon_members").select("id").eq("salon_id", salonId).limit(2),
+            supabase.from("salon_invites").select("id").eq("salon_id", salonId).limit(1),
+            supabase.from("appointments").select("id").eq("salon_id", salonId).limit(1),
           ])
         : Promise.resolve(null),
     ]);
@@ -138,14 +144,13 @@ export default async function DashboardPage({
 
   // ── Primeiros passos (só o dono, até concluir ou dispensar) ──────────────
   let onboardingSteps: OnboardingStep[] | null = null;
-  if (onboardingCounts) {
-    const [{ count: pricedCount }, { count: memberCount }, { count: inviteCount }, { count: apptCount }] =
-      onboardingCounts;
+  if (onboarding) {
+    const [priced, anyClient, members, invites, anyAppt] = onboarding.map((r) => r.data?.length ?? 0);
     const steps: OnboardingStep[] = [
-      { done: (pricedCount ?? 0) > 0, title: "Defina os preços dos serviços", hint: "Já deixamos os serviços comuns — agora ajuste os valores.", href: `/painel/${slug}/servicos`, cta: "Ajustar" },
-      { done: (clientsCount ?? 0) > 0, title: "Cadastre seu primeiro cliente", hint: "Guarde contato e histórico de quem você atende.", href: `/painel/${slug}/clientes`, cta: "Adicionar" },
-      { done: (memberCount ?? 0) > 1 || (inviteCount ?? 0) > 0, title: "Convide sua equipe", hint: "Cada pessoa acessa com o próprio login.", href: `/painel/${slug}/equipe`, cta: "Convidar" },
-      { done: (apptCount ?? 0) > 0, title: "Registre o primeiro agendamento", hint: "Marque um horário ou compartilhe seu link.", href: `/painel/${slug}/agenda?novo=1`, cta: "Agendar" },
+      { done: priced > 0, title: "Defina os preços dos serviços", hint: "Já deixamos os serviços comuns — agora ajuste os valores.", href: `/painel/${slug}/servicos`, cta: "Ajustar" },
+      { done: anyClient > 0, title: "Cadastre seu primeiro cliente", hint: "Guarde contato e histórico de quem você atende.", href: `/painel/${slug}/clientes`, cta: "Adicionar" },
+      { done: members > 1 || invites > 0, title: "Convide sua equipe", hint: "Cada pessoa acessa com o próprio login.", href: `/painel/${slug}/equipe`, cta: "Convidar" },
+      { done: anyAppt > 0, title: "Registre o primeiro agendamento", hint: "Marque um horário ou compartilhe seu link.", href: `/painel/${slug}/agenda?novo=1`, cta: "Agendar" },
     ];
     // Some sozinho quando tudo estiver feito.
     if (!steps.every((s) => s.done)) onboardingSteps = steps;
@@ -180,32 +185,20 @@ export default async function DashboardPage({
     const ym = currentMonthBR();
     const { start, end } = monthRangeBR(ym);
     const periodStartStr = `${ym}-01`;
-    const [svc, red, pays] = await Promise.all([
-      supabase
-        .from("appointment_services")
-        .select("commission_amount, appointments!inner(member_id, status, starts_at)")
-        .eq("salon_id", salonId)
-        .eq("appointments.member_id", membership.id)
-        .eq("appointments.status", "completed")
-        .gte("appointments.starts_at", start)
-        .lte("appointments.starts_at", end),
-      supabase
-        .from("package_redemptions")
-        .select("commission_amount")
-        .eq("salon_id", salonId)
-        .eq("member_id", membership.id)
-        .gte("used_at", start)
-        .lte("used_at", end),
-      supabase
-        .from("commission_payments")
-        .select("amount")
-        .eq("salon_id", salonId)
-        .eq("member_id", membership.id)
-        .eq("period_start", periodStartStr),
+    const [totais, pays] = await Promise.all([
+      exigir(
+        supabase.rpc("commission_totals", { p_salon: salonId, p_from: start, p_to: end, p_member: membership.id }),
+      ),
+      exigir(
+        supabase
+          .from("commission_payments")
+          .select("amount")
+          .eq("salon_id", salonId)
+          .eq("member_id", membership.id)
+          .eq("period_start", periodStartStr),
+      ),
     ]);
-    const earned =
-      (svc.data ?? []).reduce((s, r) => s + Number(r.commission_amount ?? 0), 0) +
-      (red.data ?? []).reduce((s, r) => s + Number(r.commission_amount ?? 0), 0);
+    const earned = Number(totais.data?.[0]?.earned ?? 0);
     const paid = (pays.data ?? []).reduce((s, r) => s + Number(r.amount ?? 0), 0);
     const monthLabel = new Date(`${ym}-01T12:00:00`).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
     myComm = { earned, paid, toReceive: Math.max(0, earned - paid), monthLabel };
