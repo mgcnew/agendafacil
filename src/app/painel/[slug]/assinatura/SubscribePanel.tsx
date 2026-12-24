@@ -13,6 +13,8 @@ import {
 import { Button, Card, Input } from "@/components/ui";
 import { createCheckout, changePlan, cancelSubscription } from "./actions";
 import type { SubStatus } from "@/lib/subscription";
+import { graceUntil } from "@/lib/asaasBilling";
+import { upgradeCost } from "@/lib/planUpgrade";
 import {
   PLANS,
   SUBSCRIBABLE_PLANS,
@@ -47,6 +49,7 @@ export function SubscribePanel({
   currentPeriodEnd,
   plan,
   pendingPlan,
+  hasSubscription,
 }: {
   slug: string;
   status: SubStatus;
@@ -54,6 +57,8 @@ export function SubscribePanel({
   currentPeriodEnd: string | null;
   plan: PlanId;
   pendingPlan: PlanId | null;
+  /** Já existe assinatura no Asaas, paga ou não. */
+  hasSubscription: boolean;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -62,6 +67,7 @@ export function SubscribePanel({
   const [info, setInfo] = useState<string | null>(null);
   const [doc, setDoc] = useState("");
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [confirmUpgrade, setConfirmUpgrade] = useState<PlanId | null>(null);
   // Vem marcado o plano que a pessoa clicou na landing (?plano=). Sem isso ela
   // teria que escolher de novo aqui, o que parece que a escolha não registrou.
   // Continua sendo só a pré-seleção — nada é cobrado sem ela confirmar.
@@ -95,6 +101,10 @@ export function SubscribePanel({
         setError(res.error);
         return;
       }
+      if ("url" in res) {
+        window.location.href = res.url;
+        return;
+      }
       if (res.mode === "upgrade") setInfo(`Plano atualizado para ${PLANS[target].name}. Já está valendo!`);
       else if (res.mode === "downgrade") setInfo(`Mudança para ${PLANS[target].name} agendada para a próxima renovação (${fmtDate(currentPeriodEnd)}). Até lá você continua no ${PLANS[plan].name}.`);
       else setInfo("Mudança de plano cancelada.");
@@ -121,6 +131,50 @@ export function SubscribePanel({
     status === "canceled" && currentPeriodEnd && new Date(currentPeriodEnd) > new Date()
       ? currentPeriodEnd
       : null;
+
+  // Até quando o acesso continua se cancelar agora: período pago ou teste grátis.
+  const until = status === "trialing" ? trialEndsAt : currentPeriodEnd;
+  const keepsUntil = until && new Date(until) > new Date() ? until : null;
+
+  // Venceu, mas ainda está nos dias de tolerância.
+  const grace = hasSubscription
+    ? graceUntil({ status, trial_ends_at: trialEndsAt, current_period_end: currentPeriodEnd })
+    : null;
+
+  const cancelBlock = hasSubscription && (
+    <div className="mt-5 border-t border-border pt-4">
+      {confirmCancel ? (
+        <div className="rounded-[var(--radius)] border border-border bg-muted/40 p-3 text-sm">
+          <p className="font-medium text-foreground">Cancelar a assinatura?</p>
+          <p className="mt-1 text-muted-foreground">
+            A cobrança para agora.{" "}
+            {keepsUntil && (
+              <>Você continua usando tudo até <strong>{fmtDate(keepsUntil)}</strong>. </>
+            )}
+            {grace && <>O acesso ao painel também termina agora. </>}
+            Pode voltar quando quiser — seus dados ficam salvos.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => setConfirmCancel(false)} disabled={pending}>
+              Manter assinatura
+            </Button>
+            <Button size="sm" variant="danger" onClick={doCancel} disabled={pending}>
+              {pending && <CircleNotch aria-hidden className="h-4 w-4 animate-spin" />}
+              Sim, cancelar
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setConfirmCancel(true)}
+          className="rounded text-sm text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+        >
+          Cancelar assinatura
+        </button>
+      )}
+    </div>
+  );
 
   // Assinatura ativa: mostra o plano atual e permite upgrade/downgrade.
   if (status === "active") {
@@ -164,6 +218,9 @@ export function SubscribePanel({
               const isCurrent = p.id === plan;
               const soon = !!p.comingSoon;
               const isUpgrade = planRank(p.id) > planRank(plan);
+              const cost = isUpgrade
+                ? upgradeCost(plan, p.id, { trial_ends_at: trialEndsAt, current_period_end: currentPeriodEnd })
+                : { value: 0, days: 0 };
               return (
                 <div
                   key={p.id}
@@ -190,7 +247,7 @@ export function SubscribePanel({
                       <Button
                         size="sm"
                         variant={isUpgrade ? "primary" : "outline"}
-                        onClick={() => doChange(p.id)}
+                        onClick={() => (cost.value > 0 ? setConfirmUpgrade(p.id) : doChange(p.id))}
                         disabled={pending}
                         className="shrink-0"
                       >
@@ -203,43 +260,38 @@ export function SubscribePanel({
                     {isCurrent
                       ? p.tagline
                       : isUpgrade
-                        ? "Vale na hora."
+                        ? cost.value > 0
+                          ? "Você paga só a diferença dos dias que faltam."
+                          : "Vale na hora."
                         : "Vale no fim do ciclo (você não perde o que já pagou)."}
                   </p>
+                  {confirmUpgrade === p.id && cost.value > 0 && (
+                    <div className="mt-3 border-t border-border pt-3 text-sm">
+                      <p className="text-foreground">
+                        Agora: <strong>{priceLabel(cost.value)}</strong>, a diferença dos {cost.days} dias até {fmtDate(currentPeriodEnd)}.
+                        Depois, {priceLabel(p.value)} por mês.
+                      </p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        O {p.name} libera assim que o pagamento cair: com Pix ou cartão é na hora, boleto demora mais.
+                      </p>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <Button size="sm" variant="outline" onClick={() => setConfirmUpgrade(null)} disabled={pending}>
+                          Agora não
+                        </Button>
+                        <Button size="sm" onClick={() => doChange(p.id)} disabled={pending}>
+                          {pending && <CircleNotch aria-hidden className="h-4 w-4 animate-spin" />}
+                          Pagar {priceLabel(cost.value)}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}
           </div>
         </div>
 
-        <div className="mt-5 border-t border-border pt-4">
-          {confirmCancel ? (
-            <div className="rounded-[var(--radius)] border border-border bg-muted/40 p-3 text-sm">
-              <p className="font-medium text-foreground">Cancelar a assinatura?</p>
-              <p className="mt-1 text-muted-foreground">
-                A cobrança para agora. Você continua usando tudo até{" "}
-                <strong>{fmtDate(currentPeriodEnd)}</strong> e pode voltar quando quiser — seus dados ficam salvos.
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <Button size="sm" variant="outline" onClick={() => setConfirmCancel(false)} disabled={pending}>
-                  Manter assinatura
-                </Button>
-                <Button size="sm" variant="danger" onClick={doCancel} disabled={pending}>
-                  {pending && <CircleNotch aria-hidden className="h-4 w-4 animate-spin" />}
-                  Sim, cancelar
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setConfirmCancel(true)}
-              className="rounded text-sm text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-            >
-              Cancelar assinatura
-            </button>
-          )}
-        </div>
+        {cancelBlock}
 
         {info && (
           <div role="status" className="mt-4 rounded-[var(--radius)] border border-green-200 bg-green-50 p-3 text-sm text-green-800">
@@ -265,12 +317,17 @@ export function SubscribePanel({
         </span>
       </div>
 
-      {status === "trialing" && (
+      {grace && (
+        <p className="mt-1 text-sm text-red-700">
+          Ainda não recebemos o pagamento. O painel continua liberado até <strong>{fmtDate(grace)}</strong>. Já pagou? Pode ignorar: a confirmação do boleto demora um pouco.
+        </p>
+      )}
+      {status === "trialing" && !grace && (
         <p className="mt-1 text-sm text-muted-foreground">
           Teste grátis até <strong>{fmtDate(trialEndsAt)}</strong>.
         </p>
       )}
-      {status === "past_due" && (
+      {status === "past_due" && !grace && (
         <p className="mt-1 text-sm text-red-700">
           Não identificamos o pagamento. Reative para continuar.
         </p>
@@ -384,6 +441,8 @@ export function SubscribePanel({
           </>
         )}
       </Button>
+
+      {cancelBlock}
     </Card>
   );
 }

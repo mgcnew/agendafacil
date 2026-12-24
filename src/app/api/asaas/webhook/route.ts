@@ -3,13 +3,11 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { TablesUpdate } from "@/lib/database.types";
 import { PLANS, type PlanId } from "@/lib/plans";
-import { asaasCancelSubscription } from "@/lib/asaas";
-import {
-  isSubscriptionEndedEvent,
-  laterPeriodEnd,
-  periodEndFromDueDate,
-  statusForPaymentEvent,
-} from "@/lib/asaasBilling";
+import { AsaasError, asaasCancelSubscription, asaasDropOpenUpgrades, asaasUpdateSubscription } from "@/lib/asaas";
+import { decideWebhookUpdate, statusForPaymentEvent } from "@/lib/asaasBilling";
+import { parseUpgradeReference, planForUpgradeEvent } from "@/lib/planUpgrade";
+
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /**
  * Webhook do Asaas — recebe eventos de cobrança e atualiza salon_subscriptions.
@@ -38,71 +36,118 @@ export async function POST(req: NextRequest) {
   const event = body.event;
   const subscriptionId = body.payment?.subscription ?? body.subscription?.id;
 
-  // Sem assinatura associada → nada a fazer (ex.: cobrança avulsa).
+  // Diferença por subir de plano: cobrança avulsa, reconhecida pela referência.
+  if (!subscriptionId && parseUpgradeReference(body.payment?.externalReference)) {
+    return handleUpgradePayment(event, body.payment);
+  }
+
+  // Sem assinatura associada → nada a fazer (ex.: cobrança de outro sistema).
   if (!subscriptionId) return NextResponse.json({ ignored: true });
 
   const admin = createAdminClient();
-  const { data: row } = await admin
+  const columns = "salon_id, status, pending_plan, current_period_end, asaas_customer_id";
+  const { data: found, error: readError } = await admin
     .from("salon_subscriptions")
-    .select("status, pending_plan, current_period_end")
+    .select(columns)
     .eq("asaas_subscription_id", subscriptionId)
     .maybeSingle();
+  // 500 faz o Asaas tentar de novo. Responder "ignorado" perderia o pagamento.
+  if (readError) return NextResponse.json({ error: readError.message }, { status: 500 });
+
+  // Pagou, mas o id da assinatura não chegou a ser guardado (o banco falhou logo
+  // depois de criá-la): acha o salão pela referência que mandamos ao Asaas. Só
+  // vale para quem está sem assinatura e é o mesmo cliente de lá.
+  let row = found;
+  const reference = body.payment?.externalReference;
+  if (!row && body.payment?.customer && reference && UUID.test(reference) && statusForPaymentEvent(event) === "active") {
+    const { data, error: refError } = await admin
+      .from("salon_subscriptions")
+      .select(columns)
+      .eq("salon_id", reference)
+      .eq("asaas_customer_id", body.payment.customer)
+      .is("asaas_subscription_id", null)
+      .in("status", ["trialing", "past_due"])
+      .maybeSingle();
+    if (refError) return NextResponse.json({ error: refError.message }, { status: 500 });
+    row = data;
+  }
   if (!row) return NextResponse.json({ ignored: true });
 
-  const now = new Date().toISOString();
-  let update: TablesUpdate<"salon_subscriptions"> | null = null;
+  const decision = decideWebhookUpdate(row, event, body.payment?.dueDate);
+  if (!decision) return NextResponse.json({ ignored: true });
 
-  if (isSubscriptionEndedEvent(event)) {
-    // Assinatura apagada (pelo botão de cancelar ou no painel do Asaas): para
-    // de cobrar, mas o período já pago continua valendo até o fim.
-    update = { status: "canceled", pending_plan: null, asaas_subscription_id: null, updated_at: now };
-  } else {
-    const next = statusForPaymentEvent(event);
-    if (next === "active") {
-      update = { status: "active", updated_at: now };
-      if (body.payment?.dueDate) {
-        update.current_period_end = laterPeriodEnd(
-          row.current_period_end,
-          periodEndFromDueDate(body.payment.dueDate),
-        );
-      }
-      // Aplica o downgrade agendado na renovação (pending_plan -> plan).
-      if (row.pending_plan) {
-        const pp = row.pending_plan as PlanId;
-        update.plan = pp;
-        update.value = PLANS[pp]?.value ?? null;
-        update.pending_plan = null;
-      }
-    } else if (next === "past_due") {
-      // Quem já cancelou não vira "inadimplente" por uma cobrança velha.
-      if (row.status !== "canceled") update = { status: "past_due", updated_at: now };
-    } else if (next === "canceled") {
-      // Estorno/contestação: o dinheiro voltou, então o acesso acaba agora e a
-      // assinatura para de gerar cobranças (antes seguia cobrando no Asaas).
-      try {
-        await asaasCancelSubscription(subscriptionId);
-      } catch (e) {
-        console.error("[asaas webhook] falha ao cancelar assinatura estornada", e);
-      }
-      update = {
-        status: "canceled",
-        current_period_end: now,
-        pending_plan: null,
-        asaas_subscription_id: null,
-        updated_at: now,
-      };
+  if (decision.cancelAtAsaas) {
+    try {
+      await asaasCancelSubscription(subscriptionId);
+    } catch (e) {
+      console.error("[asaas webhook] falha ao cancelar assinatura estornada", e);
     }
   }
 
-  if (!update) return NextResponse.json({ ignored: true });
+  const update: TablesUpdate<"salon_subscriptions"> = {
+    status: decision.status,
+    updated_at: new Date().toISOString(),
+    asaas_subscription_id: decision.ended ? null : subscriptionId,
+  };
+  if (decision.current_period_end) update.current_period_end = decision.current_period_end;
+  if (decision.ended) update.pending_plan = null;
+  // Aplica o downgrade agendado na renovação (pending_plan -> plan).
+  if (decision.applyPendingPlan) {
+    const plan = row.pending_plan as PlanId;
+    update.plan = plan;
+    update.value = PLANS[plan]?.value ?? null;
+    update.pending_plan = null;
+  }
 
   const { error } = await admin
     .from("salon_subscriptions")
     .update(update)
-    .eq("asaas_subscription_id", subscriptionId);
+    .eq("salon_id", row.salon_id);
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+  // Renovou ou acabou: a diferença do período anterior, se ficou aberta, não vale mais.
+  if (decision.current_period_end || decision.ended) {
+    await asaasDropOpenUpgrades(row.asaas_customer_id, row.salon_id);
+  }
+  return NextResponse.json({ ok: true });
+}
+
+async function handleUpgradePayment(event: string | undefined, payment: AsaasWebhookBody["payment"]) {
+  const ref = parseUpgradeReference(payment?.externalReference);
+  if (!ref || !payment?.customer) return NextResponse.json({ ignored: true });
+
+  const admin = createAdminClient();
+  const { data: row, error: readError } = await admin
+    .from("salon_subscriptions")
+    .select("plan, pending_plan, current_period_end, asaas_subscription_id")
+    .eq("salon_id", ref.salonId)
+    .eq("asaas_customer_id", payment.customer)
+    .maybeSingle();
+  if (readError) return NextResponse.json({ error: readError.message }, { status: 500 });
+
+  const plan = row && planForUpgradeEvent(row, ref, event);
+  if (!row || !plan) return NextResponse.json({ ignored: true });
+
+  const value = PLANS[plan].value;
+  const { error } = await admin
+    .from("salon_subscriptions")
+    .update({ plan, value, pending_plan: null, updated_at: new Date().toISOString() })
+    .eq("salon_id", ref.salonId);
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+  // As próximas mensalidades passam para o preço do plano. Se o Asaas estiver
+  // fora, o 500 faz ele repetir o aviso; erro definitivo (4xx) não adianta repetir.
+  if (row.asaas_subscription_id) {
+    try {
+      await asaasUpdateSubscription(row.asaas_subscription_id, value);
+    } catch (e) {
+      console.error("[asaas webhook] falha ao mudar o valor da assinatura", e);
+      if (!(e instanceof AsaasError) || e.status >= 500) {
+        return NextResponse.json({ error: "asaas indisponível" }, { status: 500 });
+      }
+    }
   }
   return NextResponse.json({ ok: true });
 }
@@ -120,6 +165,7 @@ type AsaasWebhookBody = {
   payment?: {
     subscription?: string;
     customer?: string;
+    externalReference?: string | null;
     status?: string;
     dueDate?: string;
   };

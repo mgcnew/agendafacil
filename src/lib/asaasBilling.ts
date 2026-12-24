@@ -49,10 +49,80 @@ export function periodEndFromDueDate(dueDate: string): string {
   return new Date(Date.UTC(y, m, Math.min(d, lastDayNext), 23 + 3, 59, 59)).toISOString();
 }
 
-/** Mantém o maior fim de período — evento atrasado não pode encurtar o que já foi pago. */
-export function laterPeriodEnd(current: string | null, next: string): string {
-  if (!current) return next;
-  return new Date(current) > new Date(next) ? current : next;
+/** Dias de acesso depois do vencimento. Quem libera é o SQL `salon_access_status`: mude nos dois. */
+export const GRACE_DAYS = 3;
+
+/** Fim da tolerância, se o salão está usando esses dias agora. Só para textos. */
+export function graceUntil(
+  sub: { status: string; trial_ends_at: string; current_period_end: string | null },
+  now: Date = new Date(),
+): string | null {
+  if (sub.status !== "past_due" && sub.status !== "trialing") return null;
+  const due = new Date(sub.current_period_end ?? sub.trial_ends_at);
+  if (sub.status === "trialing" && due > now) return null;
+  const end = new Date(due.getTime() + GRACE_DAYS * 86_400_000);
+  return end > now ? end.toISOString() : null;
+}
+
+type SubscriptionState = {
+  status: string;
+  pending_plan: string | null;
+  current_period_end: string | null;
+};
+
+export type WebhookDecision = {
+  status: "trialing" | SubStatusUpdate;
+  /** Só vem quando muda. */
+  current_period_end?: string;
+  /** Aplicar o plano agendado (pending_plan) agora. */
+  applyPendingPlan?: boolean;
+  /** A assinatura acabou: soltar o id e o agendamento. */
+  ended?: boolean;
+  /** O dinheiro voltou: parar de cobrar no Asaas também. */
+  cancelAtAsaas?: boolean;
+} | null;
+
+/**
+ * O que um aviso do Asaas muda na assinatura do salão. null = nada.
+ *
+ * A mesma cobrança gera mais de um aviso: no cartão, CONFIRMED na hora e
+ * RECEIVED uns 30 dias depois. Por isso um pagamento só conta quando AUMENTA o
+ * período coberto. Antes, o segundo aviso do mês anterior reativava quem estava
+ * devendo o mês atual e aplicava antes da hora a descida de plano agendada.
+ */
+export function decideWebhookUpdate(
+  row: SubscriptionState,
+  event: string | undefined,
+  dueDate: string | undefined,
+  now: Date = new Date(),
+): WebhookDecision {
+  if (isSubscriptionEndedEvent(event)) {
+    // Nunca pagou e ainda está no teste grátis: desistir não tira o teste.
+    // Nos demais, o período já pago continua valendo até o fim.
+    return { status: row.status === "trialing" ? "trialing" : "canceled", ended: true };
+  }
+
+  const next = statusForPaymentEvent(event);
+  if (!next) return null;
+
+  // Estorno/contestação: o dinheiro voltou, então o acesso acaba agora.
+  if (next === "canceled") {
+    return { status: "canceled", current_period_end: now.toISOString(), ended: true, cancelAtAsaas: true };
+  }
+
+  const covers = dueDate ? periodEndFromDueDate(dueDate) : null;
+  const alreadyCovered =
+    !!covers && !!row.current_period_end && new Date(covers) <= new Date(row.current_period_end);
+  if (alreadyCovered) return null;
+
+  // Quem já cancelou não vira "inadimplente" por uma cobrança velha.
+  if (next === "past_due") return row.status === "canceled" ? null : { status: "past_due" };
+
+  return {
+    status: "active",
+    ...(covers ? { current_period_end: covers } : {}),
+    ...(row.pending_plan ? { applyPendingPlan: true } : {}),
+  };
 }
 
 type PaymentLike = { status: string; dueDate: string; invoiceUrl: string | null };

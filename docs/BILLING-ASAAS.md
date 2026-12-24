@@ -18,16 +18,32 @@ URL** (guard `guardFeature`) quando o plano é Básico. No **trial**, o acesso �
 - Cada salão tem uma linha em `salon_subscriptions` (criada automaticamente no cadastro),
   com a coluna `plan` (`basic`|`pro`|`max`).
 - Status: `trialing` → `active` (pago) / `past_due` (venceu) / `canceled`.
-- O painel libera o acesso se `active` **ou** (`trialing` e dentro do trial). Caso contrário,
+- O painel libera o acesso se `active` **ou** (`trialing` e dentro do trial) **ou** na tolerância. Caso contrário,
   mostra a **tela de assinatura** (gate) no lugar do painel.
 - "Assinar" cria cliente + assinatura no Asaas (valor = preço do plano escolhido) e redireciona
   para a página de pagamento hospedada (cliente escolhe PIX/boleto/cartão).
 - O **webhook** do Asaas atualiza o status quando o pagamento é confirmado/vence. Pagamento
   confirmado grava `current_period_end` = vencimento + 1 mês (fim do dia em Brasília).
+- **Tolerância:** quem atrasa usa o painel por mais 3 dias depois do vencimento, com um aviso para o dono. Vale
+  também para a 1ª cobrança, contando do fim do teste grátis, desde que já tenha clicado em Assinar. O prazo está
+  na função `salon_access_status` (`20261224_tolerancia_atraso.sql`) e em `GRACE_DAYS` (textos): mude nos dois.
+  **A migração não foi aplicada na nuvem**; na VPS, o `03-restaurar.sh` aplica sozinho.
+- **Subir de plano** cobra na hora a diferença dos dias que faltam (`src/lib/planUpgrade.ts`), numa cobrança avulsa.
+  O plano só muda quando ela é paga; a data da renovação não muda e as próximas mensalidades passam ao valor novo.
+  - A cobrança é reconhecida pela referência `upgrade:<salão>:<de>:<para>:<fim do período>`.
+  - Diferença abaixo de R$ 5 (mínimo do Asaas, ~5 dias entre Básico e Pro) não é cobrada: vale na hora.
+  - Sem pagar, nada muda. A cobrança aberta é apagada ao renovar ou cancelar.
+  - Estornar a diferença volta ao plano anterior e mantém a assinatura.
+- **Descer de plano** vale na renovação. **Cancelar e voltar com outro plano** antes de o período acabar também: o
+  plano novo entra com o pagamento.
 - **Cancelar** (botão no painel, só o dono) apaga a assinatura no Asaas — a cobrança para na hora —
   e marca `canceled`. O salão segue com acesso até `current_period_end` (função
   `salon_access_status`). Reassinar cria uma assinatura nova, com a 1ª cobrança no fim do período pago.
 - **Estorno/contestação** cancelam no Asaas e cortam o acesso na hora.
+- **Desistir antes de pagar** (ou devendo) também dá para fazer pelo botão. No teste grátis, o teste continua.
+- **Cartão:** depois do primeiro pagamento o Asaas guarda o cartão e cobra sozinho todo mês. Pix e boleto geram
+  uma cobrança por mês, que a pessoa precisa pagar.
+- Cada cobrança só conta uma vez: o webhook ignora avisos de um período já pago (`decideWebhookUpdate`).
 - O webhook **recusa tudo** se `ASAAS_WEBHOOK_TOKEN` não estiver configurado.
 
 ## Variáveis de ambiente (`.env.local` e Vercel)
@@ -61,50 +77,45 @@ URL** (guard `guardFeature`) quando o plano é Básico. No **trial**, o acesso �
 4. Para testar o **gate**: no banco, ponha `trial_ends_at` no passado e `status='trialing'`
    num salão de teste → o painel deve exibir a tela de assinatura.
 
-## Lançamento — o que falta (auditoria de 2026-11-24)
+## Auditoria de 24/12/2026 (sandbox, na VPS)
 
-O código de cobrança foi auditado e corrigido (commit `3a2498b`, no ar desde 24/11): cancelamento,
-reassinatura, data do período pago e webhook. A migração
-`20261124_acesso_ate_fim_do_periodo.sql` já está aplicada no banco. **A cobrança ainda não pode
-ser ligada** — faltam os passos abaixo, nesta ordem.
+`deploy/auditar-cobranca.sh` cria um dono e um salão fictícios, chama as mesmas ações dos botões, paga, atrasa
+e estorna no sandbox, espera o webhook real e confere o banco. Apaga tudo no fim. Rode de novo depois de
+qualquer mudança na cobrança. A passagem de mês é **simulada** (avisos montados pelo roteiro), porque o
+sandbox não avança o calendário. O sandbox às vezes responde erro 500 sem motivo:
+o roteiro tenta de novo e mostra quantas vezes. No painel, a pessoa vê "Tente de novo em instantes" e nada muda.
 
-Situação encontrada na auditoria:
+**Corrigido:**
 
-- Nenhum salão jamais passou pelo checkout (zero `asaas_customer_id` no banco): o fluxo nunca
-  rodou de ponta a ponta, nem no sandbox. Não há resto de teste para limpar.
-- A chave de sandbox do `.env.local` está **inválida** (o Asaas responde `invalid_access_token`).
-- Na Vercel, `ASAAS_BASE_URL` e `ASAAS_API_KEY` são do tipo *Sensitive* — o valor não pode ser
-  lido, nem no painel. Tudo indica que ainda são do sandbox (criadas junto com a integração). Se
-  for a mesma chave inválida, o botão "Assinar" falha hoje em produção.
-- O webhook de produção (`/api/asaas/webhook`) está protegido: responde 401 sem token.
-- `barbearia-pantanal` está `active` sem assinatura no Asaas (ativado à mão): não paga e não expira.
+1. O segundo aviso do cartão (`RECEIVED`, uns 30 dias depois do `CONFIRMED`) reativava quem estava devendo o
+   mês seguinte, e o salão ficava com acesso sem pagar.
+2. O mesmo aviso aplicava antes da hora a descida de plano agendada.
+3. Um aviso de atraso de mês já pago derrubava quem estava em dia.
+4. Quem ainda não tinha pago, ou estava devendo, não conseguia cancelar: o Asaas seguia cobrando.
+5. Se o banco falhasse ao guardar a assinatura, o pagamento não achava o salão, e tentar de novo criaria
+   outra assinatura.
 
-### Checklist
+**Decisões do dono (24/12/2026):**
 
-- [ ] **Chave nova de sandbox** — sandbox.asaas.com → Integrações → Chave de API. Colocar em
-      `ASAAS_API_KEY` no `.env.local`.
-- [ ] **Rodar o roteiro do sandbox** — `node scripts/asaas-sandbox-check.mjs .env.local`. Confere
-      contra a API real: CPF inválido vira mensagem legível, cliente e assinatura são criados, o link
-      é o da cobrança em aberto, a troca de plano muda o valor pendente, o pagamento confirma e o
-      cancelamento não deixa nada em aberto.
-- [ ] **Teste completo no app (sandbox)** — com o webhook do sandbox apontando para um endereço que
-      receba (ex.: um deploy de preview), assinar com um salão de teste, pagar na página do Asaas e
-      conferir em `salon_subscriptions`: `status = active` e `current_period_end` = vencimento + 1
-      mês. Depois trocar de plano, cancelar (acesso continua até a data) e reassinar. **É a única
-      parte ainda não testada:** o caminho do webhook que grava no banco com uma assinatura real.
-- [ ] **Variáveis de produção na Vercel** — `ASAAS_BASE_URL=https://api.asaas.com/v3` e
-      `ASAAS_API_KEY` com a chave `$aact_prod_…` da conta de produção. Redeploy em seguida
-      (variável nova só vale em build novo).
-- [ ] **Webhook na conta de produção do Asaas** — URL `https://zulan.com.br/api/asaas/webhook`,
-      mesmo `ASAAS_WEBHOOK_TOKEN` da Vercel, com os eventos listados em "Configurar o Webhook".
-- [ ] **Primeira cobrança real** — assinar o próprio salão com um valor real (ou cartão próprio),
-      conferir o status no banco e estornar pelo Asaas: o salão deve ficar `canceled` na hora.
-- [ ] **Decidir sobre `barbearia-pantanal`** — manter de cortesia ou pedir que assine.
+- **Atraso:** 3 dias de tolerância.
+- **Subir de plano:** cobra a diferença na hora.
+- **Um salão em cortesia** (combinado com o dono do Zulan). Fica `active` sem assinatura no Asaas, não paga e não expira. É de propósito:
+  não "corrigir". Para encerrar um dia, mudar o status em `/admin`; aí ela passa a ver a tela de planos.
 
-## Ir para produção (depois)
+**Limite conhecido:** quem paga a renovação adiantada já com outro plano (depois de cancelar e voltar) entra no plano
+novo no dia do pagamento, sem acerto dos dias que restavam.
 
-1. Troque `ASAAS_BASE_URL` para `https://api.asaas.com/v3` e `ASAAS_API_KEY` pela chave de
-   **produção**.
-2. Recadastre o Webhook na conta de produção do Asaas.
-3. O trial padrão é de 14 dias (`salon_subscriptions.trial_ends_at` default e o trigger
-   `handle_new_salon_subscription`, desde a migração `20260717_trial_14_dias.sql`).
+**Limite conhecido:** `active` só muda quando chega um aviso. Se a fila de webhooks do Asaas parar, quem deixar
+de pagar segue com acesso. O Asaas avisa por e-mail quando a fila para: não ignore esse e-mail.
+
+## Ligar a cobrança de verdade (na VPS)
+
+1. Conta do Asaas de produção aprovada, com os dados para receber preenchidos.
+2. Em produção (`AMBIENTE=producao`), com as correções acima publicadas.
+3. Asaas → Integrações → Chave de API: gerar uma chave só para o Zulan (`$aact_prod_…`). Salvar em um arquivo
+   e mandar para a VPS por `scp`. Nunca pelo chat nem pelo GitHub.
+4. Na VPS: `./ligar-asaas.sh /caminho/chave.txt` e digitar `ligar`. Depois, apagar o arquivo.
+5. **Primeira cobrança real:** assinar com um salão próprio, pagar com cartão, conferir que ficou "Ativa" e
+   estornar pelo Asaas. O salão deve ficar cancelado na hora.
+6. Conferir no Asaas quais avisos ao cliente (e-mail, SMS, WhatsApp) estão ligados e se têm custo.
+7. Apagar a chave e o webhook `Zulan — ensaio VPS` da conta de sandbox.

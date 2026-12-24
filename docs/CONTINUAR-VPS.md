@@ -43,25 +43,48 @@ Os segredos da VPS já estão nela, em `/opt/zulan/app/deploy/.env`. Não precis
 ### 1. E-mail (Resend) — pronto
 - [x] Chave `zulan-vps` em uso na VPS; "Esqueci a senha" testado: o e-mail chega e o link abre a tela certa
 
-### 2. Notificações (Firebase) — próximo passo
-- [ ] Copiar da Vercel os 7 valores `NEXT_PUBLIC_FIREBASE_*` para o `.env`
-- [ ] Gerar o JSON da conta de serviço e pôr em `FIREBASE_SERVICE_ACCOUNT_JSON`, em uma linha
-- [ ] Remontar o site (os `NEXT_PUBLIC_*` entram na montagem) e recriar `functions`
-- [ ] Ativar num celular próprio e receber um aviso
+### 2. Notificações (Firebase) — pronto
+- [x] Configuração do projeto `zulan-b9f5b` e conta de serviço no `.env` da VPS; site remontado
+- [x] Testado em 24/12/2026: agendamento criado no ensaio, aviso recebido no celular
+- [ ] Conferir se a produção usa esse mesmo projeto. Se for outro, no dia da virada todos os
+      aparelhos precisam ativar as notificações de novo
 
-### 3. Cobrança (Asaas)
-- [ ] No ensaio, usar **só** chave e token do **sandbox**: a cópia tem assinaturas de verdade
+### 3. Cobrança (Asaas) — auditada no sandbox, pronta para ligar
+- [x] Auditoria completa em 24/12/2026: `./auditar-cobranca.sh` (salão fictício, apagado no fim). Detalhes
+      e o que foi corrigido: [BILLING-ASAAS.md](BILLING-ASAAS.md)
+- [x] `./ligar-asaas.sh` testado com a chave do sandbox: confere a chave, grava, reinicia, cadastra o webhook
+      e volta sozinho se algo falhar
+- [ ] No dia: seguir "Ligar a cobrança de verdade" em [BILLING-ASAAS.md](BILLING-ASAAS.md)
+- As correções da cobrança estão só nesta branch. **Não ligar a cobrança na Vercel sem elas**
+- A conta de sandbox é dividida com outro projeto: não mexer no webhook dele
 
-### 4. WhatsApp
-- [ ] Conectar um número **de teste**, nunca o do salão
-- [ ] Rodar `./05-ligar-jobs.sh`, agendar para o próprio telefone e receber a mensagem
+### 4. WhatsApp — pronto no ensaio
+- [x] Número de teste conectado na Evolution da VPS, com retorno para `teste.zulan.com.br`
+- [x] Testado em 24/12/2026: agendamento criado, mensagem entregue em cerca de um minuto
+- [ ] Responder à mensagem e conferir se a resposta chega ao Zulan
+- [ ] Desconectar o número e rodar `./05-ligar-jobs.sh --desligar` ao terminar o ensaio. Com a fila
+      ligada, agendar para um cliente da cópia manda mensagem para uma pessoa real
 
 ### 5. IA (opcional)
 - [ ] `OPENAI_API_KEY` e `DEEPSEEK_API_KEY`, da Vercel
 
-### 6. Backup fora da VPS — obrigatório antes da virada
-- [ ] Escolher onde guardar (Cloudflare R2, Backblaze ou S3), configurar o `rclone` e `RCLONE_DESTINO`
-- [ ] Agendar o `backup.sh` e **testar a restauração**
+### 6. Backup — testado na VPS, falta a cópia para fora (obrigatória antes da virada)
+- [x] `backup.sh` roda todo dia às 4h30 (cron do root) e guarda 7 dias, **só na própria VPS**
+- [x] Restauração testada em 24/12/2026 com o `03-restaurar.sh`, em ambiente separado: dados, senhas,
+      permissões e as 34 fotos conferem. Levou 18 segundos
+- Enquanto `RCLONE_DESTINO` estiver vazio, o script termina com "ERRO: backup feito, mas SÓ NESTA VPS".
+  É o aviso esperado: o arquivo local foi criado
+- O backup não inclui o `.env` nem a sessão do WhatsApp: guardar o `.env` no gerenciador de senhas
+
+**Decisão do dono (24/12/2026): cópia externa manual, sem envio automático.** Plano, ainda não programado:
+- [ ] **Backup do sistema, no `/admin`** (fazer primeiro): botão que baixa o último pacote do
+      `backup.sh`, só para administrador da plataforma, com registro em `admin_audit_log` e lembrete
+      semanal. O contêiner do site precisa ler `deploy/backups` (somente leitura; hoje só o root lê)
+- [ ] **Backup do salão, nas Configurações** (depois da virada): seção "Seus dados", só para o dono, com
+      planilhas de clientes, agenda, serviços, equipe, caixa, estoque e pacotes. Fichas de saúde só se a
+      pessoa marcar. Lembrete mensal na tela inicial
+- Risco assumido: se a VPS falhar, perde-se o que entrou depois do último arquivo baixado
+- A página inicial promete "backups automáticos diários": rever o texto na virada
 
 ### 7. Porta de entrada definitiva — obrigatório antes da virada
 Hoje os acessos passam pelo Caddy do outro sistema, por uma ligação temporária.

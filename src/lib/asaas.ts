@@ -1,5 +1,6 @@
 import "server-only";
 import { pickPayablePayment } from "./asaasBilling";
+import { upgradePrefix } from "./planUpgrade";
 
 /**
  * Cliente da API do Asaas (apenas servidor — nunca importar em código de cliente).
@@ -32,11 +33,20 @@ export class AsaasError extends Error {
 }
 
 async function asaasFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, {
-    ...init,
-    headers: { ...authHeaders(), ...(init?.headers ?? {}) },
-    cache: "no-store",
-  });
+  const send = () =>
+    fetch(`${BASE}${path}`, {
+      ...init,
+      headers: { ...authHeaders(), ...(init?.headers ?? {}) },
+      cache: "no-store",
+    });
+  let res = await send();
+  // O Asaas às vezes responde 500 e a mesma chamada passa logo depois. Só repete
+  // o que é seguro repetir: um POST repetido poderia criar cobrança em dobro.
+  const repeatable = init?.method !== "POST";
+  for (let attempt = 1; repeatable && res.status >= 500 && attempt <= 2; attempt++) {
+    await new Promise((r) => setTimeout(r, attempt * 500));
+    res = await send();
+  }
   if (!res.ok) {
     const body = await res.text();
     let userMessage: string | null = null;
@@ -111,6 +121,55 @@ export async function asaasCancelSubscription(subscriptionId: string): Promise<v
   } catch (e) {
     if (e instanceof AsaasError && e.status === 404) return;
     throw e;
+  }
+}
+
+type AsaasCharge = { id: string; externalReference: string | null; invoiceUrl: string | null };
+
+/** Cobrança avulsa. O cliente escolhe Pix, boleto ou cartão na página do Asaas. */
+export async function asaasCreatePayment(input: {
+  customer: string;
+  value: number;
+  dueDate: string; // YYYY-MM-DD
+  description: string;
+  externalReference: string;
+}): Promise<AsaasCharge> {
+  return asaasFetch<AsaasCharge>("/payments", {
+    method: "POST",
+    body: JSON.stringify({ billingType: "UNDEFINED", ...input }),
+  });
+}
+
+/** Cobranças em aberto (a vencer ou vencidas) do cliente cuja referência começa com `prefix`. */
+export async function asaasOpenPayments(customerId: string, prefix: string): Promise<AsaasCharge[]> {
+  const lists = await Promise.all(
+    ["PENDING", "OVERDUE"].map((status) =>
+      asaasFetch<{ data: AsaasCharge[] }>(`/payments?customer=${customerId}&status=${status}&limit=100`),
+    ),
+  );
+  return lists.flatMap((l) => l.data).filter((p) => p.externalReference?.startsWith(prefix));
+}
+
+export async function asaasDeletePayment(id: string): Promise<void> {
+  try {
+    await asaasFetch<unknown>(`/payments/${id}`, { method: "DELETE" });
+  } catch (e) {
+    if (e instanceof AsaasError && e.status === 404) return; // já não existe
+    throw e;
+  }
+}
+
+/**
+ * Apaga as diferenças de plano que ficaram sem pagar: depois de renovar ou
+ * cancelar elas não valem mais. Falhar aqui não pode travar quem chamou.
+ */
+export async function asaasDropOpenUpgrades(customerId: string | null, salonId: string): Promise<void> {
+  if (!customerId) return;
+  try {
+    const open = await asaasOpenPayments(customerId, upgradePrefix(salonId));
+    await Promise.all(open.map((p) => asaasDeletePayment(p.id)));
+  } catch (e) {
+    console.error("[asaas] falha ao apagar diferença de plano em aberto", e);
   }
 }
 

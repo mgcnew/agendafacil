@@ -5,12 +5,17 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import {
   asaasCancelSubscription,
   asaasCreateCustomer,
+  asaasCreatePayment,
   asaasCreateSubscription,
+  asaasDeletePayment,
+  asaasDropOpenUpgrades,
   asaasErrorMessage,
+  asaasOpenPayments,
   asaasSubscriptionCheckoutUrl,
   asaasUpdateSubscription,
 } from "@/lib/asaas";
 import { firstDueDate } from "@/lib/asaasBilling";
+import { upgradeCost, upgradeDueDate, upgradePrefix, upgradeReference } from "@/lib/planUpgrade";
 import { PLANS, planRank, type PlanId } from "@/lib/plans";
 
 export type CheckoutResult = { url: string } | { error: string };
@@ -65,6 +70,7 @@ export async function createCheckout(
   try {
     let customerId = sub.asaas_customer_id;
     let subscriptionId = sub.asaas_subscription_id;
+    let createdNow = false;
     const now = new Date().toISOString();
 
     if (!customerId) {
@@ -96,21 +102,35 @@ export async function createCheckout(
         externalReference: salon.id,
       });
       subscriptionId = subscription.id;
+      createdNow = true;
     } else if (sub.plan !== planId || Number(sub.value) !== value) {
       await asaasUpdateSubscription(subscriptionId, value);
     }
 
-    await admin
+    // Cancelou e volta antes de o mês pago acabar: segue no plano que pagou, e o
+    // escolhido entra com o pagamento. Trocar já daria o Pro sem pagar por ele
+    // (ou tiraria o Pro de quem pagou).
+    const keepsPaidPlan =
+      sub.status === "canceled" && !!sub.current_period_end && new Date(sub.current_period_end) > new Date();
+
+    const { error: saveError } = await admin
       .from("salon_subscriptions")
       .update({
         asaas_customer_id: customerId,
         asaas_subscription_id: subscriptionId,
-        plan: planId,
+        plan: keepsPaidPlan ? sub.plan : planId,
         value,
-        pending_plan: null,
+        pending_plan: keepsPaidPlan && sub.plan !== planId ? planId : null,
         updated_at: now,
       })
       .eq("salon_id", salon.id);
+
+    if (saveError) {
+      // Sem guardar o id, a próxima tentativa criaria outra assinatura e a
+      // pessoa seria cobrada em dobro.
+      if (createdNow) await asaasCancelSubscription(subscriptionId);
+      throw saveError;
+    }
 
     const url = await asaasSubscriptionCheckoutUrl(subscriptionId);
     if (!url) return { error: "Não foi possível gerar a página de pagamento." };
@@ -124,11 +144,14 @@ export async function createCheckout(
 
 export type ChangePlanResult =
   | { ok: true; mode: "upgrade" | "downgrade" | "canceled" }
+  | { url: string }
   | { error: string };
 
 /**
  * Troca de plano de uma assinatura ATIVA (regras de mercado):
- * - Upgrade: vale na hora (muda o plano e o valor da assinatura no Asaas).
+ * - Upgrade: cobra a diferença dos dias que faltam e devolve a página de
+ *   pagamento; quem libera o plano é o webhook, quando ela é paga. Se faltar tão
+ *   pouco que a diferença fica abaixo do mínimo do Asaas, vale na hora.
  * - Downgrade: agendado para o fim do ciclo (grava pending_plan; a próxima
  *   cobrança já sai no valor menor, e o webhook aplica o plano na renovação).
  * - Selecionar o plano atual quando há downgrade pendente: cancela o agendamento.
@@ -181,7 +204,28 @@ export async function changePlan(
     }
 
     if (planRank(planId) > planRank(current)) {
-      // UPGRADE — imediato.
+      // UPGRADE — paga a diferença primeiro.
+      const cost = upgradeCost(current, planId, sub);
+      if (cost.value > 0 && sub.asaas_customer_id && sub.current_period_end) {
+        const reference = upgradeReference(salon.id, current, planId, sub.current_period_end);
+        // Clicou de novo: devolve a mesma cobrança em vez de criar outra.
+        const open = await asaasOpenPayments(sub.asaas_customer_id, upgradePrefix(salon.id));
+        const same = open.find((p) => p.externalReference === reference);
+        await Promise.all(open.filter((p) => p !== same).map((p) => asaasDeletePayment(p.id)));
+        const charge =
+          same ??
+          (await asaasCreatePayment({
+            customer: sub.asaas_customer_id,
+            value: cost.value,
+            dueDate: upgradeDueDate(sub.current_period_end),
+            description: `Zulan — mudança para o plano ${plan.name} (${cost.days} dias)`,
+            externalReference: reference,
+          }));
+        if (!charge.invoiceUrl) return { error: "Não foi possível gerar a página de pagamento." };
+        return { url: charge.invoiceUrl };
+      }
+
+      // Falta tão pouco que não há o que cobrar: vale na hora.
       await asaasUpdateSubscription(sub.asaas_subscription_id, plan.value);
       await admin
         .from("salon_subscriptions")
@@ -231,8 +275,10 @@ export async function cancelSubscription(slug: string): Promise<CancelResult> {
     .eq("salon_id", salon.id)
     .single();
   if (!sub) return { error: "Assinatura do salão não encontrada." };
-  if (sub.status !== "active" || !sub.asaas_subscription_id) {
-    return { error: "Não há assinatura ativa para cancelar." };
+  // Vale também para quem ainda não pagou ou está devendo: sem isso o Asaas
+  // continuava gerando e cobrando faturas de quem já tinha desistido.
+  if (!sub.asaas_subscription_id) {
+    return { error: "Não há assinatura para cancelar." };
   }
 
   try {
@@ -241,10 +287,14 @@ export async function cancelSubscription(slug: string): Promise<CancelResult> {
     return { error: asaasErrorMessage(e, "Não conseguimos cancelar agora. Tente de novo em instantes.") };
   }
 
+  await asaasDropOpenUpgrades(sub.asaas_customer_id, salon.id);
+
+  // Se esta gravação falhar, o aviso SUBSCRIPTION_DELETED do Asaas faz o mesmo.
   await admin
     .from("salon_subscriptions")
     .update({
-      status: "canceled",
+      // Desistiu antes de pagar: o teste grátis segue até o fim.
+      status: sub.status === "trialing" ? "trialing" : "canceled",
       pending_plan: null,
       // A assinatura apagada no Asaas não volta: reassinar cria outra.
       asaas_subscription_id: null,

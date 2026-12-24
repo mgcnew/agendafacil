@@ -31,6 +31,17 @@ export const getAccessStatus = cache(
   },
 );
 
+/** O salão tem assinatura no Asaas (paga ou não)? Mostra a opção de cancelar. */
+export async function hasAsaasSubscription(salonId: string): Promise<boolean> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("salon_subscriptions")
+    .select("asaas_subscription_id")
+    .eq("salon_id", salonId)
+    .maybeSingle();
+  return !!data?.asaas_subscription_id;
+}
+
 /**
  * Bloqueia o acesso direto (por URL) a uma rota exclusiva de plano superior.
  * Chamar no topo das páginas Pro. Fail-open se o plano não puder ser lido.

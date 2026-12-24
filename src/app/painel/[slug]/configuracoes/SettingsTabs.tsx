@@ -105,6 +105,7 @@ export function SettingsTabs({
   roleDefaults,
   salonRolePerms,
   access,
+  hasSubscription,
 }: {
   salon: Tables<"salons">;
   owner: OwnerInfo | null;
@@ -121,6 +122,7 @@ export function SettingsTabs({
   roleDefaults: RolePerm[];
   salonRolePerms: RolePerm[];
   access: AccessStatus | null;
+  hasSubscription: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -198,6 +200,7 @@ export function SettingsTabs({
             currentPeriodEnd={access.current_period_end}
             plan={access.plan}
             pendingPlan={access.pending_plan}
+            hasSubscription={hasSubscription}
           />
         ) : (
           <Card className="p-6 text-sm text-muted-foreground">

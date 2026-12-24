@@ -7,10 +7,12 @@ export function SubscriptionGate({
   slug,
   salonName,
   access,
+  hasSubscription,
 }: {
   slug: string;
   salonName: string;
   access: AccessStatus;
+  hasSubscription: boolean;
 }) {
   return (
     <div className="min-h-screen flex flex-col items-center justify-center gap-6 bg-background px-5 py-12">
@@ -31,6 +33,7 @@ export function SubscriptionGate({
         currentPeriodEnd={access.current_period_end}
         plan={access.plan}
         pendingPlan={access.pending_plan}
+        hasSubscription={hasSubscription}
       />
 
       <Link
