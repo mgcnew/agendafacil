@@ -62,6 +62,11 @@ fi
 redir=$(valor DOMINIO_REDIR)
 [ -z "$redir" ] || igual "$redir leva ao principal" "$(curl -s -o /dev/null -m 15 -w '%{http_code} %{redirect_url}' "https://$redir/entrar" || true)" "301 $app/entrar"
 
+if [ "$(valor PROXY_EXTERNO)" = 1 ]; then
+  if [ -f "$AQUI/.entrada-ligada" ] && crontab -l 2>/dev/null | grep -qF "$AQUI/vigiar-entrada.sh"; then ok "vigia da entrada ligado"
+  else ruim "vigia da entrada desligado: rode ./ligar-no-proxy.sh e ./vigiar-entrada.sh --instalar"; fi
+fi
+
 passo "Portas abertas para fora"
 abertas=$(docker ps --filter label=com.docker.compose.project=zulan --format '{{.Names}} {{.Ports}}' | grep -E '0\.0\.0\.0|\[::\]' | grep -v '^zulan-caddy ' || true)
 if [ -z "$abertas" ]; then ok "só o caddy"; else ruim "abertas: $abertas"; fi

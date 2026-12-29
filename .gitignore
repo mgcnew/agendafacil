@@ -51,3 +51,4 @@ APLICAR-whatsapp.sql
 # Migração para a VPS: dumps têm dados reais de clientes. NUNCA commitar.
 deploy/dumps/
 deploy/backups/
+deploy/.entrada-ligada*

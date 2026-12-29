@@ -86,9 +86,13 @@ Os segredos da VPS já estão nela, em `/opt/zulan/app/deploy/.env`. Não precis
 - Risco assumido: se a VPS falhar, perde-se o que entrou depois do último arquivo baixado
 - A página inicial promete "backups automáticos diários": rever o texto na virada
 
-### 7. Porta de entrada definitiva — obrigatório antes da virada
-Hoje os acessos passam pelo Caddy do outro sistema, por uma ligação temporária.
-- [ ] Decidir: proxy independente (recomendado) ou incluir os domínios no código do outro sistema
+### 7. Porta de entrada — religação automática pronta
+Os acessos passam pelo Caddy do outro sistema, por uma ligação que some quando ele reinicia.
+- [x] `vigiar-entrada.sh` confere a cada minuto (cron do root) e religa sozinho. Testado em 29/12/2026: ligação
+      derrubada de propósito, Zulan de volta em 11 s, outro site sem nenhuma falha. Registro em
+      `/opt/zulan/vigia-entrada.log`
+- Decisão do dono: virar com essa religação. Se o outro sistema parar de vez, o Zulan para junto
+- [ ] Depois da virada: proxy independente, a solução definitiva
 - [ ] Descobrir quem publica as atualizações do outro sistema
 - [x] Redirecionamento de `www` e liberação para o Google em produção: `./ligar-no-proxy.sh` já trata os dois
       (testado em 24/12/2026 numa entrada isolada, com os domínios de produção)
@@ -156,7 +160,7 @@ Na VPS, em `/opt/zulan/app/deploy`:
 | Situação | Comando |
 |---|---|
 | Conferir tudo (só lê) | `./verificar.sh` |
-| O teste parou de abrir depois que o outro sistema foi atualizado ou reiniciado | `./ligar-no-proxy.sh` |
+| O site parou de abrir depois que o outro sistema foi atualizado ou reiniciado | Volta em até um minuto. Se não: `/opt/zulan/vigia-entrada.log` e `./ligar-no-proxy.sh` |
 | Desfazer a ligação com o outro sistema | `./ligar-no-proxy.sh --desligar` |
 | Remontar o site depois de mudar o código | `git pull`, `./dc build --builder zulan app`, `./dc up -d --no-deps app` |
 | Ver erros do site | `./dc logs --tail 50 app` |

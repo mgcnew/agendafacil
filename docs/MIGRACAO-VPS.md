@@ -226,7 +226,7 @@ Se outro sistema já usa as portas 80 e 443, ponha `PROXY_EXTERNO=1` no `deploy/
 - cada serviço ganha teto de memória e, se faltar, o sistema derruba o Zulan antes do vizinho;
 - `./ligar-no-proxy.sh` faz o Caddy do vizinho encaminhar os domínios do Zulan, sem reiniciar nada. Se algo mudar no site dele, o script desfaz sozinho. `--desligar` volta ao original.
 
-Essa ligação some quando o contêiner web do vizinho reinicia ou é atualizado: rode o script de novo. Para produção, ela precisa entrar na configuração do vizinho ou num proxy independente.
+Essa ligação some quando o contêiner web do vizinho reinicia ou é atualizado. Rode `./vigiar-entrada.sh --instalar` uma vez: ele confere a cada minuto e religa sozinho (`--remover` desfaz). Quem desliga com `--desligar` não é religado.
 
 Para montar o site sem apertar a memória do vizinho, use um builder com teto:
 
