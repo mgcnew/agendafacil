@@ -31,8 +31,10 @@ import { WaitlistModal, type WaitlistPrefill } from "./WaitlistModal";
 import { PALETTE, ProAvatar } from "./ProAvatar";
 import { HomeVisitCard, type HomeVisitConfig } from "./HomeVisitCard";
 import { RescheduleAppointment } from "./RescheduleAppointment";
+import { SwapAppointment } from "./SwapAppointment";
 import { DAY_SHORT, MONTH_NAMES, parse, toStr, type Client, type HomeConfig, type Pro, type Service } from "./shared";
 import {
+  ArrowsDownUp,
   ArrowSquareOut,
   CalendarX,
   Eye,
@@ -486,7 +488,7 @@ function ApptCard({ a, color, compact = false, narrow = false, pedeSinal = false
 
 // ── Appointment detail modal ───────────────────────────────────
 function ApptDetailModal({
-  appt, color, salonId, slug, onClose, onStatusChange, onFinalize, onReschedule,
+  appt, color, salonId, slug, onClose, onStatusChange, onFinalize, onReschedule, onSwap,
   homeVisit, canManage, onTravelSaved, podeReceber, versaoSinal, onSinalMudou,
 }: {
   onSinalMudou: () => void;
@@ -500,6 +502,8 @@ function ApptDetailModal({
   onFinalize: () => void;
   /** Ausente quando quem vê não pode remarcar este horário. */
   onReschedule?: () => void;
+  /** Trocar de lugar com outro cliente (domicílio não entra). */
+  onSwap?: () => void;
   homeVisit?: HomeVisitConfig;
   canManage?: boolean;
   onTravelSaved: (r: { km: number; taxa: number; minutos: number | null; aguardando: boolean }) => void;
@@ -754,6 +758,11 @@ function ApptDetailModal({
                 {onReschedule && (appt.status === "pending" || appt.status === "confirmed") && (
                   <Button variant="outline" onClick={onReschedule} className="w-full">
                     <ClockCounterClockwise className="h-4 w-4" /> Remarcar
+                  </Button>
+                )}
+                {onSwap && (appt.status === "pending" || appt.status === "confirmed") && (
+                  <Button variant="outline" onClick={onSwap} className="w-full">
+                    <ArrowsDownUp className="h-4 w-4" /> Trocar com outro cliente
                   </Button>
                 )}
                 <Button onClick={onFinalize} className="w-full">
@@ -1514,6 +1523,7 @@ export function AgendaManager({
   const [detailAppt, setDetailAppt] = useState<Appt | null>(null);
   const [finalizing, setFinalizing] = useState<Appt | null>(null);
   const [rescheduling, setRescheduling] = useState<Appt | null>(null);
+  const [swapping, setSwapping] = useState<Appt | null>(null);
   const [waitlist, setWaitlist]     = useState<WaitlistEntry[]>([]);
   const esperaRef = useRef<HTMLDivElement>(null);
   const [removingWaitlistId, setRemovingWaitlistId] = useState<string | null>(null);
@@ -2306,6 +2316,11 @@ export function AgendaManager({
                 ? () => { setDetailAppt(null); setRescheduling(detailAppt); }
                 : undefined
             }
+            onSwap={
+              detailAppt.service_mode !== "home" && (canManageAppointments || detailAppt.member_id === myMemberId)
+                ? () => { setDetailAppt(null); setSwapping(detailAppt); }
+                : undefined
+            }
             homeVisit={homeVisit}
             canManage={canManageAppointments}
             podeReceber={podeReceber}
@@ -2414,6 +2429,21 @@ export function AgendaManager({
               // a grade relê do banco.
               load();
             }}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* ── Trocar com outro cliente ──────────────────────── */}
+      <AnimatePresence>
+        {swapping && (
+          <SwapAppointment
+            key="trocar"
+            appt={swapping}
+            salonId={salonId}
+            pros={pros}
+            canChangePro={canManageAppointments}
+            onClose={() => { const a = swapping; setSwapping(null); setDetailAppt(a); }}
+            onDone={() => { setSwapping(null); load(); }}
           />
         )}
       </AnimatePresence>

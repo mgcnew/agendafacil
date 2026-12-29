@@ -117,6 +117,15 @@ Pronto e testado **só no site de teste**. Na produção não existe: o código 
   faturamento conta no dia do atendimento; sinal retido entra no líquido.
 - Toda gravação passa pelas funções do banco; as tabelas só aceitam leitura. Contas da tela: `src/lib/conta.ts`.
 
+## Trocar dois clientes de horário (29/12/2026)
+
+Pronto **só no site de teste**; depende da migração `20261230_trocar_horarios.sql`, que o `03-restaurar.sh` já
+aplica. Botão "Trocar com outro cliente" no agendamento (`SwapAppointment.tsx`). A função `swap_appointments`
+calcula a prévia e grava com a mesma conta: as duas mudanças saem juntas ou nenhuma sai.
+
+- Trocam dia, horário e profissional; serviço, preço e sinal seguem com o cliente. Durações diferentes ajustam o início.
+- Conflito impede a troca; quem gerencia a agenda pode confirmar como encaixe. Domicílio não entra (usar Remarcar).
+
 ## Funções abertas a visitantes (corrigido)
 
 Doze funções do painel (relatórios, convites, reativação, pacotes) respondiam sem login. Fechadas no teste

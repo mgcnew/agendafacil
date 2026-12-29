@@ -1,6 +1,6 @@
 # Permissões criadas ou trocadas por migrações que a nuvem não tem (ver verificar.sh).
 # Uma linha daqui substitui a da cópia quando fala do mesmo objeto.
-# 20261225_comissoes_e_ao_vivo.sql, 20261229_fecha_funcoes_visitante.sql e 20261229_saldo_e_sinal.sql:
+# 20261225_comissoes_e_ao_vivo.sql, 20261229_fecha_funcoes_visitante.sql, 20261229_saldo_e_sinal.sql e 20261230_trocar_horarios.sql:
 funcao _can_cash(uuid) definer=true dono=postgres anon=false authenticated=false service_role=true
 funcao _check_money(numeric,text) definer=false dono=postgres anon=false authenticated=false service_role=true
 funcao _credit_balance(uuid) definer=true dono=postgres anon=false authenticated=false service_role=true
@@ -36,3 +36,4 @@ politica public.appointment_deposits appointment_deposits_select SELECT {authent
 politica public.client_credit_entries client_credit_select SELECT {authenticated} fe656af20bb23dab064a4912c0737ef3
 tabela appointment_deposits rls=true anon= authenticated=r service_role=rawd
 tabela client_credit_entries rls=true anon= authenticated=r service_role=rawd
+funcao swap_appointments(uuid,uuid,timestamp with time zone,timestamp with time zone,boolean,boolean,boolean,boolean) definer=true dono=postgres anon=false authenticated=true service_role=true
