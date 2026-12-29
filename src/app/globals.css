@@ -429,8 +429,8 @@
 
 /* ============================================================
    PAINEL — base Zulan + cor do salão como acento.
-   Superfícies, tinta, bordas e tipografia são as mesmas da landing
-   para todo salão; da paleta escolhida só sobrevivem --primary,
+   Superfícies, tinta, bordas e tipografia (Urbanist + Inter) são as
+   mesmas para todo salão; da paleta escolhida só sobrevivem --primary,
    --accent e o tom claro derivado deles. A página pública (/{slug})
    não usa .panel-root e segue com o tema completo do salão.
    Seletores com [data-niche]/[data-color] para empatar ou vencer a
@@ -452,8 +452,8 @@
   --display-tracking: -0.02em;
   --display-transform: none;
   --display-weight: 700;
-  --font-display: var(--font-figtree), system-ui, sans-serif;
-  --font-body: var(--font-figtree), system-ui, sans-serif;
+  --font-display: var(--font-urbanist), system-ui, sans-serif;
+  --font-body: var(--font-inter), system-ui, sans-serif;
   font-family: var(--font-body);
 }
 /* Preto e o padrão da barbearia nasceram para fundo escuro: no claro, o
@@ -464,6 +464,8 @@
 .panel-root[data-niche="barbearia"]:not([data-color]) {
   --primary: #b06f1f; --primary-foreground: #ffffff; --ring: #b06f1f;
 }
+/* A Urbanist fica fina abaixo do negrito; a barbearia pedia 600 nos títulos. */
+.panel-root[data-niche="barbearia"] :is(h1, h2, .font-display) { font-weight: 700; }
 .panel-root ::selection { background: var(--primary); color: var(--primary-foreground); }
 
 /* Noturno do painel: neutro, sem a mistura da marca nas superfícies. */
