@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Backup diário: banco + arquivos, no mesmo formato que o 03-restaurar.sh lê.
-# Agendar (crontab -e):  30 4 * * * /caminho/deploy/backup.sh >> /opt/zulan/backup.log 2>&1
+# Longe das 4h30, quando a VPS pode reiniciar sozinha para se atualizar.
+# Agendar (crontab -e):  30 3 * * * /caminho/deploy/backup.sh >> /opt/zulan/backup.log 2>&1
 . "$(dirname "$0")/lib.sh"
 exige_env
 umask 077
@@ -12,14 +13,20 @@ export DESTINO="$PASTA/$NOME"
 docker run --rm -v "$(valor DADOS_DIR)/storage:/s:ro" node:22-bookworm-slim \
   bash -c 'tar -cz --xattrs --xattrs-include="*" -C /s .' > "$DESTINO/storage.tar.gz"
 gzip -t "$DESTINO/storage.tar.gz" || morre "o pacote dos arquivos saiu corrompido."
-tar -C "$PASTA" -czf "$PASTA/$NOME.tar.gz" "$NOME"
+# Nome final só com o pacote inteiro: o /admin oferece o mais recente.
+tar -C "$PASTA" -czf "$PASTA/$NOME.tar.gz.parcial" "$NOME"
+# O site (grupo 1000, o "node" do contêiner) lê os pacotes; mais ninguém.
+chown root:1000 "$PASTA" "$PASTA/$NOME.tar.gz.parcial"
+chmod 750 "$PASTA"; chmod 640 "$PASTA/$NOME.tar.gz.parcial"
+mv "$PASTA/$NOME.tar.gz.parcial" "$PASTA/$NOME.tar.gz"
 # Só apaga pastas e pacotes que este script criou.
 rm -rf "${PASTA:?}/$NOME"; rm -f "$PASTA/ultimo"
 find "$PASTA" -maxdepth 1 -type f -name 'zulan-????????-??????.tar.gz' -mtime "+$DIAS" -delete
 ok "$PASTA/$NOME.tar.gz ($(du -h "$PASTA/$NOME.tar.gz" | cut -f1))"
 
 RCLONE_DESTINO=$(valor RCLONE_DESTINO)
-[ -n "$RCLONE_DESTINO" ] || morre "backup feito, mas SÓ NESTA VPS. Se o disco falhar, ele vai junto. Configure RCLONE_DESTINO."
+# Sem destino automático, a cópia de fora é a que o administrador baixa no /admin.
+[ -n "$RCLONE_DESTINO" ] || { aviso "cópia só nesta VPS: baixe em /admin → Administração"; exit 0; }
 command -v rclone >/dev/null || morre "rclone não está instalado: o backup não saiu da VPS."
 rclone copy "$PASTA/$NOME.tar.gz" "$RCLONE_DESTINO/"
 rclone lsf "$RCLONE_DESTINO/" | grep -qx "$NOME.tar.gz" || morre "o backup não apareceu em $RCLONE_DESTINO."

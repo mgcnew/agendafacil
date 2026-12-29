@@ -107,9 +107,9 @@ nano .env                                    # RCLONE_DESTINO=r2:zulan-backups
 
 Escolha um horário com o salão fechado e avise antes. Reserve duas horas.
 
-**Na véspera:** baixe o TTL dos registros `@` e `www` para 300 (em 24/12/2026 era 14400, ou seja,
-4 horas: faça com essa antecedência) e **anote os valores atuais**
-(são o caminho de volta). Crie o registro `A` de `api` para a VPS.
+**Domínio, feito em 29/12/2026 (Hostinger):** TTL de `@` e `www` baixado de 14400 para 300 e registro `A`
+de `api` criado para a VPS. **Caminho de volta:** `@` = `A 216.198.79.1`;
+`www` = `CNAME 3bef90e79de28c60.vercel-dns-017.com.`
 
 1. **Parar a nuvem.** No SQL Editor do Supabase:
    ```sql

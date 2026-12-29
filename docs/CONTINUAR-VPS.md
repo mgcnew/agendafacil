@@ -68,18 +68,17 @@ Os segredos da VPS já estão nela, em `/opt/zulan/app/deploy/.env`. Não precis
 ### 5. IA (opcional)
 - [ ] `OPENAI_API_KEY` e `DEEPSEEK_API_KEY`, da Vercel
 
-### 6. Backup — testado na VPS, falta a cópia para fora (obrigatória antes da virada)
-- [x] `backup.sh` roda todo dia às 4h30 (cron do root) e guarda 7 dias, **só na própria VPS**
+### 6. Backup — pronto
+- [x] `backup.sh` roda todo dia às 3h30 (cron do root) e guarda 7 dias na própria VPS. Era às 4h30, a mesma
+      hora em que a VPS se reinicia para atualizar: em 25/12/2026 a cópia se perdeu por isso
+- [x] **Cópia para fora:** botão em `/admin` → Administração baixa o último pacote. Só administrador da
+      plataforma, cada pedido fica em `admin_audit_log`, e a primeira aba lembra depois de 7 dias sem baixar
+- [x] Testado em 29/12/2026: o arquivo baixado pelo botão foi restaurado em ambiente separado e bateu com a origem
 - [x] Restauração testada em 24/12/2026 com o `03-restaurar.sh`, em ambiente separado: dados, senhas,
       permissões e as 34 fotos conferem. Levou 18 segundos
-- Enquanto `RCLONE_DESTINO` estiver vazio, o script termina com "ERRO: backup feito, mas SÓ NESTA VPS".
-  É o aviso esperado: o arquivo local foi criado
 - O backup não inclui o `.env` nem a sessão do WhatsApp: guardar o `.env` no gerenciador de senhas
 
-**Decisão do dono (24/12/2026): cópia externa manual, sem envio automático.** Plano, ainda não programado:
-- [ ] **Backup do sistema, no `/admin`** (fazer primeiro): botão que baixa o último pacote do
-      `backup.sh`, só para administrador da plataforma, com registro em `admin_audit_log` e lembrete
-      semanal. O contêiner do site precisa ler `deploy/backups` (somente leitura; hoje só o root lê)
+**Decisão do dono (24/12/2026): cópia externa manual, sem envio automático.** Falta programar:
 - [ ] **Backup do salão, nas Configurações** (depois da virada): seção "Seus dados", só para o dono, com
       planilhas de clientes, agenda, serviços, equipe, caixa, estoque e pacotes. Fichas de saúde só se a
       pessoa marcar. Lembrete mensal na tela inicial

@@ -45,7 +45,9 @@ import {
   X,
   XCircle,
 } from "@phosphor-icons/react/dist/ssr";
+import type { BackupInfo } from "@/lib/backup/regras";
 import { getSalonBilling } from "./actions";
+import { BackupLembrete, BackupPanel } from "./BackupPanel";
 import { PlaybookPanel } from "./PlaybookPanel";
 import { AgentesPanel } from "./AgentesPanel";
 import { ProspeccaoPanel } from "./ProspeccaoPanel";
@@ -229,6 +231,7 @@ export function AdminDashboard({
   announcements,
   mrrHistory,
   blogPosts,
+  backup,
 }: {
   metrics: AdminMetrics | null;
   salons: AdminSalon[];
@@ -237,6 +240,7 @@ export function AdminDashboard({
   announcements: Announcement[];
   mrrHistory: { month: string; mrr: number }[];
   blogPosts: BlogPostRow[];
+  backup: BackupInfo | null;
 }) {
   // Usa o histórico real (snapshots) quando há ao menos 2 pontos; senão, a estimativa.
   const useRealMrr = mrrHistory.length >= 2;
@@ -309,6 +313,7 @@ export function AdminDashboard({
 
         {tab === "atencao" && (
           <AdminTabPanel id="atencao">
+            <BackupLembrete backup={backup} onAbrir={() => setTab("admin")} />
             <AttentionPanel
               trialsEnding={trialsEnding}
               overdue={overdue}
@@ -456,7 +461,8 @@ export function AdminDashboard({
 
         {tab === "admin" && (
         <AdminTabPanel id="admin">
-          <div className="grid lg:grid-cols-2 gap-4 sm:gap-6">
+          <div className="mb-4 sm:mb-6"><BackupPanel backup={backup} /></div>
+          <div className="grid lg:grid-cols-2 gap-4 sm:gap-6 *:min-w-0">
             <AdminsPanel admins={admins} />
             <AuditPanel audit={audit} />
           </div>
@@ -523,6 +529,7 @@ const ACTION_LABEL: Record<string, string> = {
   set_status: "Mudou status",
   add_admin: "Adicionou admin",
   remove_admin: "Removeu admin",
+  baixar_backup: "Baixou a cópia de segurança",
 };
 
 function AdminsPanel({ admins }: { admins: AdminUser[] }) {

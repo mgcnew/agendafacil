@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { situacaoBackup } from "@/lib/backup/arquivo";
 import {
   AdminDashboard,
   type AdminMetrics, type AdminSalon, type AdminUser, type AuditEntry, type Announcement, type BlogPostRow,
@@ -16,7 +17,7 @@ export default async function AdminPage() {
   const { data: isAdmin } = await supabase.rpc("is_platform_admin" as never);
   if (!isAdmin) redirect("/");
 
-  const [{ data: metrics }, { data: salons }, { data: admins }, { data: audit }, { data: announcements }, { data: mrrHistory }, { data: blogPosts }] = await Promise.all([
+  const [{ data: metrics }, { data: salons }, { data: admins }, { data: audit }, { data: announcements }, { data: mrrHistory }, { data: blogPosts }, backup] = await Promise.all([
     supabase.rpc("admin_metrics" as never),
     supabase.rpc("admin_list_salons" as never),
     supabase.rpc("admin_list_admins" as never),
@@ -24,6 +25,7 @@ export default async function AdminPage() {
     supabase.rpc("admin_list_announcements" as never),
     supabase.rpc("admin_mrr_history" as never),
     supabase.rpc("admin_list_blog_posts" as never),
+    situacaoBackup(),
   ]);
 
   return (
@@ -35,6 +37,7 @@ export default async function AdminPage() {
       announcements={(Array.isArray(announcements) ? announcements : []) as Announcement[]}
       mrrHistory={(Array.isArray(mrrHistory) ? mrrHistory : []) as { month: string; mrr: number }[]}
       blogPosts={(Array.isArray(blogPosts) ? blogPosts : []) as BlogPostRow[]}
+      backup={backup}
     />
   );
 }
