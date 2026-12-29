@@ -6,6 +6,15 @@
 
 Este repositório é público: não escreva aqui senha, chave, IP nem dado de cliente.
 
+
+## Virada feita em 29/12/2026
+
+- `zulan.com.br` (principal), `www` (redireciona) e `api` estão na VPS, com `AMBIENTE=producao`. O domínio `teste` deixou de ser atendido.
+- Cópia final às 12h12. Jobs da nuvem **desligados**. A Vercel **não foi pausada** e o domínio segue cadastrado lá: é o caminho de volta.
+- Quem ainda tiver o endereço antigo na memória (até umas 16h do dia 29) grava no banco da nuvem. Conferir lá o que tem `created_at` depois de `2026-12-29 15:12+00`.
+- **Falta:** salões lerem o QR do WhatsApp; só depois `./05-ligar-jobs.sh`. Pausar a Vercel. Cobrança segue no sandbox.
+- Configuração anterior em `/opt/zulan/env.antes-virada`; dados do ensaio em `/opt/zulan/dados/antigo-*`; imagem `zulan-app:teste-final`.
+
 ## Para começar em outro computador
 
 1. Baixe o projeto e entre na branch da migração:
