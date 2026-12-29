@@ -170,7 +170,7 @@ export default async function PanelLayout({
       {/* Mantém a sessão viva ao reabrir o app (evita logout no celular). */}
       <SessionKeepAlive />
       {/* Espelha o refresh token no localStorage p/ restauração silenciosa. */}
-      <SessionPersistence />
+      <SessionPersistence demo={!!(membership.salons as { is_demo?: boolean }).is_demo} />
       <PanelShell
         salon={{ id: membership.salon_id, name: membership.salons.name, slug, niche: membership.salons.niche }}
         role={membership.role}

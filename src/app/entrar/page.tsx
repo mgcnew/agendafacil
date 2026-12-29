@@ -18,7 +18,7 @@ function EntrarForm() {
   const erro = params.get("erro");
   const msg = erro ? ERR_MSG[erro] ?? "Não foi possível concluir pelo link." : null;
   return (
-    <SilentRestore next={next}>
+    <SilentRestore next={next} veioDoPainel={!!params.get("next") || !!erro}>
       {msg && (
         <p className="mb-4 rounded-[var(--radius)] border border-amber-300 bg-amber-50 p-3 text-sm text-amber-700">
           {msg}

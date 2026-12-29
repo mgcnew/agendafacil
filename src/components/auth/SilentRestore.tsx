@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { CircleNotch } from "@phosphor-icons/react/dist/ssr";
+import { contaNoCookie } from "@/lib/auth/contaNoAparelho";
 import { getStoredRefreshToken, clearStoredRefreshToken } from "@/lib/auth/persistentSession";
 
 /**
@@ -10,12 +11,22 @@ import { getStoredRefreshToken, clearStoredRefreshToken } from "@/lib/auth/persi
  * servidor e segue pro destino — sem mostrar o formulário. Só cai no login se
  * não houver token (logout ou storage limpo) ou se a restauração falhar.
  */
-export function SilentRestore({ next, children }: { next: string; children: ReactNode }) {
+export function SilentRestore({ next, veioDoPainel, children }: {
+  next: string;
+  /** o servidor acabou de recusar a sessão: não adianta voltar para lá */
+  veioDoPainel: boolean;
+  children: ReactNode;
+}) {
   // Começa "checando" (mesma marcação em SSR e no 1º render → sem hydration
   // mismatch); o efeito decide na hora se restaura ou mostra o login.
   const [state, setState] = useState<"checking" | "restoring" | "idle">("checking");
 
   useEffect(() => {
+    if (!veioDoPainel && contaNoCookie(document.cookie) === "conta") {
+      setState("restoring");
+      window.location.replace("/painel");
+      return;
+    }
     const rt = getStoredRefreshToken();
     if (!rt) {
       setState("idle");
@@ -46,7 +57,7 @@ export function SilentRestore({ next, children }: { next: string; children: Reac
         setState("idle");
       }
     })();
-  }, [next]);
+  }, [next, veioDoPainel]);
 
   if (state === "idle") return <>{children}</>;
 

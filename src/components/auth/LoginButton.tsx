@@ -6,6 +6,8 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import Image from "next/image";
 import { Button } from "@/components/ui";
+import { contaNoCookie } from "@/lib/auth/contaNoAparelho";
+import { getStoredRefreshToken } from "@/lib/auth/persistentSession";
 
 // O formulário traz o cliente do Supabase, que pesava na landing de todo
 // visitante. Agora só desce quando a pessoa abre o modal.
@@ -21,12 +23,22 @@ import {
  * Botão "Entrar" da landing que abre um modal de login, evitando uma
  * navegação extra. A rota /entrar segue existindo como fallback para
  * redirects de middleware, logout e deep-links.
+ *
+ * Quem já está conectado não vê formulário nenhum: vai direto ao painel.
  */
 export function LoginButton() {
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => setMounted(true), []);
+
+  function entrar() {
+    const conta = contaNoCookie(document.cookie);
+    if (conta === "conta") { window.location.assign("/painel"); return; }
+    // O celular apagou o cookie, mas sobrou a cópia: /entrar reconecta sozinho.
+    if (!conta && getStoredRefreshToken()) { window.location.assign("/entrar"); return; }
+    setOpen(true);
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -43,7 +55,7 @@ export function LoginButton() {
 
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+      <Button variant="outline" size="sm" onClick={entrar}>
         Entrar
       </Button>
 

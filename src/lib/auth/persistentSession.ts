@@ -10,6 +10,15 @@
  * forma relevante a superfície de XSS que já existe.
  */
 const RT_KEY = "af:rt";
+const DEMO_KEY = "af:demo";
+
+/** Marca se a última sessão aberta foi a da demonstração (não é conta da pessoa). */
+export function marcarDemo(demo: boolean) {
+  try {
+    if (demo) localStorage.setItem(DEMO_KEY, "1");
+    else localStorage.removeItem(DEMO_KEY);
+  } catch {}
+}
 
 export function storeRefreshToken(rt: string | null | undefined) {
   try {

@@ -297,7 +297,9 @@ export function PanelShell({
     const supabase = createClient();
     // Limpa o backup de sessão ANTES de sair, senão o SilentRestore reentraria.
     clearStoredRefreshToken();
-    await supabase.auth.signOut();
+    // Só este aparelho: o padrão ("global") desconectava também os outros, e
+    // sair no computador derrubava o celular.
+    await supabase.auth.signOut({ scope: "local" });
     router.push("/entrar");
     router.refresh();
   }

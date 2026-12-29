@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
-import { JsonLd } from "@/components/InlineScript";
+import { InlineScript, JsonLd } from "@/components/InlineScript";
+import { ABRIR_NO_PAINEL } from "@/lib/auth/contaNoAparelho";
 import { PLANS, priceLabel, SUBSCRIBABLE_PLANS } from "@/lib/plans";
 import { Hero } from "@/components/landing/Hero";
 import { NicheStage } from "@/components/landing/NicheStage";
@@ -203,6 +204,7 @@ const STEPS = [
 export default function Home() {
   return (
     <div className={`zl ${figtree.variable} flex flex-col min-h-full overflow-x-clip pb-20 sm:pb-0`}>
+      <InlineScript html={ABRIR_NO_PAINEL} />
       <StructuredData />
 
       <SiteHeader />
