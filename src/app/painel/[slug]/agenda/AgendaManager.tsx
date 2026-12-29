@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo, useRef, Fragment, type CSSProperties } from "react";
+import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, Fragment, type CSSProperties } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
@@ -32,6 +32,9 @@ import { PALETTE, ProAvatar } from "./ProAvatar";
 import { HomeVisitCard, type HomeVisitConfig } from "./HomeVisitCard";
 import { RescheduleAppointment } from "./RescheduleAppointment";
 import { SwapAppointment } from "./SwapAppointment";
+import {
+  acrescentar, bloqueiosDos, diasDaVisao, horariosDos, juntarBloqueios, juntarHorarios, limites, type Visao,
+} from "./janela";
 import { DAY_SHORT, MONTH_NAMES, parse, toStr, type Client, type HomeConfig, type Pro, type Service } from "./shared";
 import {
   ArrowsDownUp,
@@ -910,7 +913,8 @@ function ApptDetailModal({
 // dia, no primeiro atendimento. Antes abria sempre no topo e o dia "começava"
 // em horas vazias, com o que importava fora da tela.
 function useScrollToY(ref: React.RefObject<HTMLDivElement | null>, y: number | null, key: string) {
-  useEffect(() => {
+  // Antes de pintar: num efeito comum a grade aparecia no topo e pulava.
+  useLayoutEffect(() => {
     const el = ref.current;
     if (!el || y === null) return;
     el.scrollTo({ top: Math.max(0, y - 96) });
@@ -1387,7 +1391,8 @@ function MonthView({ date, appts, pros, activePros, onDayClick, onNewAppt, canCr
     <div className="rounded-[var(--radius)] border border-border bg-card overflow-hidden select-none">
       {/* Weekday header */}
       <div className="grid grid-cols-7 border-b border-border">
-        {DAY_SHORT.map(n => (
+        {/* A grade começa na segunda, como a visão de semana. */}
+        {[...DAY_SHORT.slice(1), DAY_SHORT[0]].map(n => (
           <div key={n} className="py-2 text-center text-xs font-medium text-muted-foreground">
             {n}
           </div>
@@ -1479,6 +1484,8 @@ function MonthView({ date, appts, pros, activePros, onDayClick, onNewAppt, canCr
 }
 
 // ── Main component ─────────────────────────────────────────────
+const SEM_ATUALIZAR = "Não deu para atualizar a agenda. Os horários na tela podem estar desatualizados.";
+
 export function AgendaManager({
   salonId, slug, pros, services, clients: initialClients, discounts = {},
   canManageSchedule = false, myMemberId, canDiscount = false, maxDiscountPercent = 0, podeReceber = false, pedeSinal = false,
@@ -1512,7 +1519,9 @@ export function AgendaManager({
   const [selectedPros, setSelected] = useState<string[]>([]);
   const [appts, setAppts]           = useState<Appt[]>([]);
   const [blocks, setBlocks]         = useState<Block[]>([]);
-  const [loading, setLoading]       = useState(true);
+  // Dias já buscados. `appts` e `blocks` guardam todos eles, e cada visão mostra
+  // o seu pedaço: entre dia, semana e mês nada é apagado para buscar de novo.
+  const [cobertos, setCobertos]     = useState<ReadonlySet<string>>(() => new Set());
   const [falhou, setFalhou]         = useState(false);
   const [blocking, setBlocking]     = useState(false);
   const [creating, setCreating]     = useState(false);
@@ -1561,13 +1570,21 @@ export function AgendaManager({
     [pros, selectedPros],
   );
 
+  const dias = useMemo(() => diasDaVisao(view, date), [view, date]);
+  const pronto = dias.every((d) => cobertos.has(d));
+  // Dias ainda não buscados: a tela segue com o que mostrava até chegarem.
+  const [ultimo, setUltimo] = useState<{ view: Visao; date: string } | null>(null);
+  if (pronto && (ultimo?.view !== view || ultimo.date !== date)) setUltimo({ view, date });
+  const naTela = pronto || !ultimo ? { view, date } : ultimo;
+  const loading = !pronto && !falhou;
+
   // Dia selecionado na visão semanal do celular (faixa de dias + lista). Fica
   // separado de `date` (âncora da semana) pra tocar num dia não refazer a busca
   // da semana inteira. Guardamos só a escolha explícita; o dia efetivo é
   // derivado — se a escolha não pertence à semana exibida (troca de semana),
   // recai em "hoje" (se estiver na semana) ou no 1º dia. Derivar evita
   // efeito/refetch e não dispara o lint de setState em efeito.
-  const weekDays = useMemo(() => getWeekDays(date), [date]);
+  const weekDays = useMemo(() => getWeekDays(naTela.date), [naTela.date]);
   const [weekDayPick, setWeekDayPick] = useState<string | null>(null);
   const weekDay = weekDayPick && weekDays.includes(weekDayPick)
     ? weekDayPick
@@ -1592,34 +1609,19 @@ export function AgendaManager({
   const iAmPro = !!myMemberId && pros.some(p => p.id === myMemberId);
   const canBlock = canManageSchedule || iAmPro;
 
-  // Só a última busca vale: com atualização ao vivo e troca de dia, a resposta
-  // de um dia anterior podia chegar depois e tomar a tela.
-  const pedidoRef = useRef(0);
-  /** `silencioso`: atualização por trás, sem trocar a agenda pelo carregando. */
-  const load = useCallback(async (silencioso = false) => {
-    const pedido = ++pedidoRef.current;
-    if (!silencioso) setLoading(true);
-    let start: string, end: string;
-    if (view === "dia") {
-      start = new Date(date + "T00:00:00").toISOString();
-      end   = new Date(date + "T23:59:59").toISOString();
-    } else if (view === "semana") {
-      const days = getWeekDays(date);
-      start = new Date(days[0] + "T00:00:00").toISOString();
-      end   = new Date(days[6] + "T23:59:59").toISOString();
-    } else {
-      const d = parse(date);
-      start = new Date(d.getFullYear(), d.getMonth(), 1).toISOString();
-      end   = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 59).toISOString();
-    }
+  const cobertosRef = useRef(cobertos);
+  useEffect(() => { cobertosRef.current = cobertos; }, [cobertos]);
+
+  const buscar = useCallback(async (quais: string[]) => {
+    const { ini, fim } = limites(quais);
     const [resAppts, resBlocks] = await Promise.all([
       buscarTodos((de, ate) =>
         supabase
           .from("appointments")
           .select("id, starts_at, ends_at, status, total_price, member_id, client_id, notes, inspiration_gallery_ids, service_mode, travel_km, travel_fee, travel_minutes, home_address, home_quote_at, clients(full_name, phone, alert_summary, photo_url), salon_members(display_name), appointment_services(service_id), appointment_deposits(status, amount)")
           .eq("salon_id", salonId)
-          .gte("starts_at", start)
-          .lte("starts_at", end)
+          .gte("starts_at", ini)
+          .lte("starts_at", fim)
           .order("starts_at")
           .order("id")
           .range(de, ate),
@@ -1628,25 +1630,58 @@ export function AgendaManager({
         .from("schedule_blocks")
         .select("id, member_id, starts_at, ends_at, reason")
         .eq("salon_id", salonId)
-        .lte("starts_at", end)
-        .gte("ends_at", start),
+        .lte("starts_at", fim)
+        .gte("ends_at", ini),
     ]);
+    if (caiu(resAppts) || caiu(resBlocks)) return null;
+    return {
+      appts: ((resAppts.data as Appt[]) ?? []).map((a) => ({ ...a, color: apptColor(a) })),
+      blocks: (resBlocks.data as Block[]) ?? [],
+    };
+  }, [supabase, salonId, apptColor]);
+
+  // Só a última busca vale: com atualização ao vivo e troca de dia, a resposta
+  // de um dia anterior podia chegar depois e tomar a tela.
+  const pedidoRef = useRef(0);
+  /** Confere os dias da visão. `silencioso`: ninguém pediu, então falha não vira aviso. */
+  const load = useCallback(async (silencioso = false) => {
+    const pedido = ++pedidoRef.current;
+    if (!silencioso) setFalhou(false);
+    const r = await buscar(dias);
     if (pedido !== pedidoRef.current) return;
-    if (caiu(resAppts) || caiu(resBlocks)) {
-      // Por trás: fica o que já está na tela. Abrindo: avisa, não mostra vazio.
-      if (!silencioso) setFalhou(true);
-      setLoading(false);
+    if (!r) {
+      // Dias que já estão na tela ficam; dias nunca vistos avisam, não mostram vazio.
+      if (!dias.every((d) => cobertosRef.current.has(d))) setFalhou(true);
+      else if (!silencioso) setErroAcao(SEM_ATUALIZAR);
       return;
     }
     setFalhou(false);
-    const { data } = resAppts;
-    const { data: blockData } = resBlocks;
-    setAppts(((data as Appt[]) ?? []).map((a) => ({ ...a, color: apptColor(a) })));
-    setBlocks((blockData as Block[]) ?? []);
-    setLoading(false);
-  }, [supabase, salonId, date, view, apptColor]);
+    setErroAcao((e) => (e === SEM_ATUALIZAR ? null : e));
+    setAppts((l) => juntarHorarios(l, r.appts, dias));
+    setBlocks((l) => juntarBloqueios(l, r.blocks, dias));
+    setCobertos((c) => new Set([...c, ...dias]));
+  }, [buscar, dias]);
 
   useEffect(() => { load(); }, [load]);
+
+  // Com a visão pronta, busca por trás o mês inteiro: dia, semana e mês da
+  // mesma data passam a abrir na hora.
+  const mes = date.slice(0, 7);
+  useEffect(() => {
+    if (!pronto) return;
+    const doMes = diasDaVisao("mes", mes + "-01");
+    if (doMes.every((d) => cobertosRef.current.has(d))) return;
+    let vale = true;
+    const espera = window.setTimeout(async () => {
+      const r = await buscar(doMes);
+      if (!vale || !r) return;
+      const faltavam = doMes.filter((d) => !cobertosRef.current.has(d));
+      setAppts((l) => acrescentar(l, horariosDos(r.appts, faltavam)));
+      setBlocks((l) => acrescentar(l, r.blocks));
+      setCobertos((c) => new Set([...c, ...doMes]));
+    }, 300);
+    return () => { vale = false; window.clearTimeout(espera); };
+  }, [pronto, mes, buscar]);
 
   // Lista de espera do dia selecionado — só faz sentido na visão "dia" (a
   // cliente pede um dia, não um horário exato).
@@ -1951,6 +1986,10 @@ export function AgendaManager({
     return `${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`;
   }, [view, date]);
 
+  const diasNaTela = useMemo(() => diasDaVisao(naTela.view, naTela.date), [naTela.view, naTela.date]);
+  const apptsNaTela = useMemo(() => horariosDos(appts, diasNaTela), [appts, diasNaTela]);
+  const blocksNaTela = useMemo(() => bloqueiosDos(blocks, diasNaTela), [blocks, diasNaTela]);
+
   const detailColor = detailAppt ? (detailAppt.color ?? getColor(pros, detailAppt.member_id)) : "#6366f1";
 
   return (
@@ -2215,13 +2254,20 @@ export function AgendaManager({
       )}
 
       {/* ── Calendar body ────────────────────────────────── */}
-      <div className="flex-1 min-h-0">
-        {loading ? (
+      {/* Só escurece se a espera passar de um instante: aviso curto demais pisca. */}
+      <div
+        aria-busy={loading}
+        className={cn(
+          "flex-1 min-h-0 transition-opacity",
+          loading ? "pointer-events-none opacity-50 delay-300 duration-200" : "duration-100",
+        )}
+      >
+        {loading && !ultimo ? (
           <div role="status" className="flex h-full items-center justify-center">
             <CircleNotch aria-hidden className="h-6 w-6 animate-spin text-muted-foreground" />
             <span className="sr-only">Carregando a agenda…</span>
           </div>
-        ) : falhou ? (
+        ) : falhou && !pronto ? (
           <Card role="alert" className="mx-auto mt-6 max-w-md p-8 text-center">
             <Warning aria-hidden className="mx-auto h-7 w-7 text-amber-600" />
             <p className="mt-3 font-semibold">Não conseguimos carregar a agenda</p>
@@ -2232,24 +2278,24 @@ export function AgendaManager({
               Tentar de novo
             </Button>
           </Card>
-        ) : view === "mes" ? (
+        ) : naTela.view === "mes" ? (
           <MonthView
-            date={date} appts={appts} pros={pros} activePros={activePros}
+            date={naTela.date} appts={apptsNaTela} pros={pros} activePros={activePros}
             onDayClick={d => { setDate(d); setView("dia"); }}
             onNewAppt={d => openCreate(d)} canCreate={canManageAppointments}
           />
-        ) : view === "semana" ? (
+        ) : naTela.view === "semana" ? (
           <>
             {/* Mobile: faixa de dias + lista cronológica do dia escolhido */}
             <div className="sm:hidden h-full flex flex-col gap-3">
               <WeekStrip
-                days={weekDays} selected={weekDay} appts={appts} activePros={activePros}
+                days={weekDays} selected={weekDay} appts={apptsNaTela} activePros={activePros}
                 onSelect={setWeekDayPick}
               />
               <div className="flex-1 min-h-0">
                 <AgendaList
                   pedeSinal={pedeSinal}
-                  date={weekDay} appts={appts} blocks={blocks} pros={pros} activePros={activePros}
+                  date={weekDay} appts={apptsNaTela} blocks={blocksNaTela} pros={pros} activePros={activePros}
                   canManageSchedule={canManageSchedule} canCreate={canManageAppointments} myMemberId={myMemberId}
                   onApptClick={a => setDetailAppt(a)}
                   onNewAppt={d => openCreate(d)}
@@ -2261,7 +2307,7 @@ export function AgendaManager({
             <div className="hidden sm:block h-full">
               <WeekView
                 pedeSinal={pedeSinal}
-                date={date} appts={appts} blocks={blocks} pros={pros} activePros={activePros}
+                date={naTela.date} appts={apptsNaTela} blocks={blocksNaTela} pros={pros} activePros={activePros}
                 canManageSchedule={canManageSchedule} canCreate={canManageAppointments} myMemberId={myMemberId}
                 onApptClick={a => setDetailAppt(a)}
                 onDayClick={d => { setDate(d); setView("dia"); }}
@@ -2276,7 +2322,7 @@ export function AgendaManager({
             <div className="sm:hidden h-full">
               <AgendaList
                 pedeSinal={pedeSinal}
-                date={date} appts={appts} blocks={blocks} pros={pros} activePros={activePros}
+                date={naTela.date} appts={apptsNaTela} blocks={blocksNaTela} pros={pros} activePros={activePros}
                 canManageSchedule={canManageSchedule} canCreate={canManageAppointments} myMemberId={myMemberId}
                 onApptClick={a => setDetailAppt(a)}
                 onNewAppt={d => openCreate(d)}
@@ -2286,7 +2332,7 @@ export function AgendaManager({
             <div className="hidden sm:block h-full">
               <DayView
                 pedeSinal={pedeSinal}
-                date={date} appts={appts} blocks={blocks} pros={pros} activePros={activePros}
+                date={naTela.date} appts={apptsNaTela} blocks={blocksNaTela} pros={pros} activePros={activePros}
                 canManageSchedule={canManageSchedule} canCreate={canManageAppointments} myMemberId={myMemberId}
                 onApptClick={a => setDetailAppt(a)}
                 onSlotClick={(d, proId, time) => openCreate(d, proId, time)}
