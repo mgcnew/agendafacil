@@ -3,6 +3,7 @@ import type { ReportData } from "./ReportsView";
 
 const PAYMENT_LABELS: Record<string, string> = {
   dinheiro: "Dinheiro", pix: "Pix", credito: "Crédito", debito: "Débito", cartao: "Cartão",
+  split: "Dividido", saldo: "Saldo da cliente", sinal: "Sinal",
 };
 const payLabel = (m: string) => PAYMENT_LABELS[m] ?? m;
 

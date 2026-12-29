@@ -49,6 +49,8 @@ import {
 import { FixedCostsPanel, type FixedCost, type ChairRental, type ActivePackageSummary } from "./FixedCostsPanel";
 import { Narrator } from "@/components/Narrator";
 import { PaymentPickerModal, PAY_META, PICKER_METHODS } from "@/components/PaymentPickerModal";
+import { useConta } from "@/components/useConta";
+import { jaRecebidoAntes } from "@/lib/conta";
 import {
   chargeAppointment as chargeAppointmentRpc,
   addAppointmentService as addAppointmentServiceRpc,
@@ -176,6 +178,15 @@ export function FinanceManager({
   // trocar de cliente não mostra o vale da anterior).
   const [valesCheckout, setValesCheckout] = useState<{ appt: string; vales: ValeConquista[] } | null>(null);
   const checkoutApptId = checkoutClient?.id ?? null;
+  const { conta: contaCheckout, contaFalhou, recarregarConta } = useConta(supabase, checkoutApptId);
+  function abrirPagamento() {
+    if (contaCheckout) { setCheckoutPayModal(true); return; }
+    // Sem saber do sinal, a recepção cobraria de novo o que já foi pago.
+    showToast(contaFalhou
+      ? "Não deu para conferir sinal e saldo da cliente. Verifique a internet e toque de novo."
+      : "Conferindo sinal e saldo da cliente… toque de novo em instantes.");
+    if (contaFalhou) recarregarConta();
+  }
   useEffect(() => {
     if (!checkoutApptId) return;
     let vivo = true;
@@ -279,7 +290,7 @@ export function FinanceManager({
           if (!checkoutClient && cartItems.length === 0) { e.preventDefault(); setClosing(true); }
           break;
         case "F9":
-          if (checkoutClient && checkoutTotal > 0) { e.preventDefault(); setCheckoutPayModal(true); }
+          if (checkoutClient && checkoutTotal > 0) { e.preventDefault(); abrirPagamento(); }
           else if (cartItems.length > 0 && cartTotal > 0) { e.preventDefault(); setCartPayModal(true); }
           break;
       }
@@ -289,7 +300,7 @@ export function FinanceManager({
     return () => window.removeEventListener("keydown", onKey);
   }, [
     tab, canManage, openSession, checkoutClient, cartItems.length,
-    checkoutTotal, cartTotal,
+    checkoutTotal, cartTotal, contaCheckout, contaFalhou,
     receberModal, lojaOpen, svcPickerOpen, manualModal, movementsModal,
     checkoutPayModal, cartPayModal, closing, selling, selectedSession,
     reverseTx, receiptTx, commModal,
@@ -309,8 +320,9 @@ export function FinanceManager({
     discount: number,
     splits?: { method: string; amount: number }[],
     rewardId?: string | null,
+    uso?: { saldo: number; troco: number },
   ) {
-    await chargeAppointmentRpc(supabase, apptId, payment, discount, splits, rewardId);
+    await chargeAppointmentRpc(supabase, apptId, payment, discount, splits, rewardId, uso);
     router.refresh();
   }
 
@@ -392,7 +404,8 @@ export function FinanceManager({
     credito: sumBy("income", "credito"),
     cartao: sumBy("income", "cartao"), // legado
   };
-  const totalIncome = transactions.filter((x) => x.type === "income" && !isCashMove(x)).reduce((a, x) => a + Number(x.amount), 0);
+  // Cobrança paga com saldo ou sinal não soma: esse dinheiro entrou no dia em que foi recebido.
+  const totalIncome = transactions.filter((x) => x.type === "income" && !isCashMove(x) && !jaRecebidoAntes(x.payment_method)).reduce((a, x) => a + Number(x.amount), 0);
   const totalExpense = transactions.filter((x) => x.type === "expense" && !isCashMove(x)).reduce((a, x) => a + Number(x.amount), 0);
 
   // movimentações de gaveta (afetam só o dinheiro físico)
@@ -564,7 +577,7 @@ export function FinanceManager({
                             setCheckoutExtraServices((p) => p.filter((i) => i.service.id !== id))
                           }
                           onCancel={cancelCheckout}
-                          onConclude={() => setCheckoutPayModal(true)}
+                          onConclude={abrirPagamento}
                           total={checkoutTotal}
                         />
                       ) : cartItems.length > 0 ? (
@@ -791,7 +804,7 @@ export function FinanceManager({
 
       {/* Modal: pagamento do checkout PDV (serviços + produtos) */}
       <AnimatePresence>
-        {checkoutPayModal && checkoutClient && (
+        {checkoutPayModal && checkoutClient && contaCheckout && (
           <PaymentPickerModal
             key="checkout-pay"
             title={checkoutClient.client}
@@ -805,6 +818,8 @@ export function FinanceManager({
             allowDiscount={canDiscount && checkoutProds.length === 0}
             maxDiscountPercent={maxDiscountPercent}
             allowSplit={checkoutProds.length === 0}
+            conta={contaCheckout}
+            servicos={Number(checkoutClient.total) + checkoutSvcTotal}
             vales={
               valesCheckout?.appt === checkoutClient.id
                 ? valesParaCobranca(
@@ -816,17 +831,17 @@ export function FinanceManager({
                 : []
             }
             onClose={() => setCheckoutPayModal(false)}
-            onConfirm={async (pay, discount, splits, rewardId) => {
+            onConfirm={async (pay, discount, splits, rewardId, uso) => {
               for (const item of checkoutExtraServices) {
                 for (let i = 0; i < item.qty; i++) {
                   await addAppointmentService(checkoutClient.id, item.service.id);
                 }
               }
-              await chargeAppointment(checkoutClient.id, pay, discount, splits, rewardId);
+              await chargeAppointment(checkoutClient.id, pay, discount, splits, rewardId, uso);
               for (const item of checkoutProds) {
                 await sellProduct(item.product.id, item.qty, pay);
               }
-              showToast(`✓ ${formatBRL(checkoutTotal)} recebido de ${checkoutClient.client}`);
+              showToast(`✓ Conta de ${checkoutClient.client} fechada`);
               cancelCheckout();
               setCheckoutPayModal(false);
             }}
@@ -2613,7 +2628,7 @@ function SessionDetailModal({
   }, [session.id]);
 
   const isCashMove = (t: Tx) => t.category === "sangria" || t.category === "suprimento";
-  const incomes = txs.filter((t) => t.type === "income" && !isCashMove(t));
+  const incomes = txs.filter((t) => t.type === "income" && !isCashMove(t) && !jaRecebidoAntes(t.payment_method));
   const expenses = txs.filter((t) => t.type === "expense" && !isCashMove(t));
   const totalInc = incomes.reduce((s, t) => s + Number(t.amount), 0);
   const totalExp = expenses.reduce((s, t) => s + Number(t.amount), 0);

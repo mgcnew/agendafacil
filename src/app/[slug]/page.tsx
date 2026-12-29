@@ -38,12 +38,13 @@ const getSalon = cache(async (slug: string) => {
 async function getCatalogo(salonId: string): Promise<Catalogo | null> {
   const supabase = await createClient();
   try {
-    const [servicos, equipe, vinculos, descontos, categorias, galeria] = await carregar([
+    const [servicos, equipe, vinculos, descontos, categorias, sinal, galeria] = await carregar([
       supabase.rpc("public_services", { p_salon: salonId }),
       supabase.rpc("public_professionals", { p_salon: salonId }),
       supabase.rpc("public_professional_services", { p_salon: salonId }),
       supabase.rpc("public_campaign_discounts", { p_salon: salonId }),
       supabase.rpc("public_service_categories" as never, { p_salon: salonId } as never),
+      supabase.rpc("public_deposit_rule" as never, { p_salon: salonId } as never),
       supabase.from("salon_gallery").select("id, url, caption").eq("salon_id", salonId).order("sort_order"),
     ]);
     return {
@@ -53,6 +54,7 @@ async function getCatalogo(salonId: string): Promise<Catalogo | null> {
       descontos: descontos.data ?? [],
       categorias: categorias.data ?? [],
       galeria: galeria.data ?? [],
+      sinal: sinal.data ?? null,
     } as unknown as Catalogo;
   } catch {
     return null;

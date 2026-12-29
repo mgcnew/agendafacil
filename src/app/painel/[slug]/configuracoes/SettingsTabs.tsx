@@ -50,6 +50,7 @@ import {
   Storefront,
   Trash,
   UploadSimple,
+  Ticket,
   Wallet,
 } from "@phosphor-icons/react/dist/ssr";
 import { SITE_URL } from "@/lib/siteUrl";
@@ -1336,6 +1337,9 @@ function CashSettingsPanel({
   const router = useRouter();
   const [enabled, setEnabled] = useState(salon.cash_discount_enabled);
   const [maxPct, setMaxPct] = useState(String(salon.cash_max_discount_percent ?? 0));
+  const [sinal, setSinal] = useState(salon.deposit_enabled ?? false);
+  const [sinalPct, setSinalPct] = useState(String(salon.deposit_percent ?? 30).replace(".", ","));
+  const [sinalHoras, setSinalHoras] = useState(String(salon.deposit_cancel_hours ?? 24));
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1343,10 +1347,24 @@ function CashSettingsPanel({
   async function save() {
     setSaving(true); setSaved(false); setError(null);
     const pct = Math.min(100, Math.max(0, parseFloat(maxPct.replace(",", ".")) || 0));
+    const pctSinal = parseFloat(sinalPct.replace(",", "."));
+    const horas = Number(sinalHoras);
+    if (sinal && !(pctSinal > 0 && pctSinal <= 100)) {
+      setSaving(false); setError("O sinal precisa ser de 1% a 100%."); return;
+    }
+    if (sinal && !(sinalHoras.trim() !== "" && Number.isInteger(horas) && horas >= 0 && horas <= 720)) {
+      setSaving(false); setError("O prazo para cancelar precisa ser de 0 a 720 horas."); return;
+    }
     const supabase = createClient();
     const { error: e } = await supabase
       .from("salons")
-      .update({ cash_discount_enabled: enabled, cash_max_discount_percent: pct })
+      .update({
+        cash_discount_enabled: enabled,
+        cash_max_discount_percent: pct,
+        deposit_enabled: sinal,
+        // Desligado, os campos nem aparecem: fica o que já estava salvo.
+        ...(sinal ? { deposit_percent: pctSinal, deposit_cancel_hours: horas } : {}),
+      })
       .eq("id", salon.id);
     setSaving(false);
     if (e) { setError("Não foi possível salvar. Tente novamente."); return; }
@@ -1397,6 +1415,51 @@ function CashSettingsPanel({
             />
             <p className="text-xs text-muted-foreground">Teto do desconto que pode ser aplicado.</p>
           </div>
+        )}
+      </Card>
+
+      <Card className="p-6">
+        <h2 className="font-display font-semibold flex items-center gap-2">
+          <Ticket className="h-5 w-5 text-primary" /> Sinal para garantir a vaga
+        </h2>
+        <p className="text-sm text-muted-foreground mt-1">
+          A cliente vê a regra no link antes de confirmar. Você combina o pagamento com ela e
+          registra o valor no agendamento; no dia, ele é descontado da conta.
+        </p>
+
+        <div className="flex items-start gap-3 mt-4">
+          <Switch
+            checked={sinal}
+            onChange={setSinal}
+            disabled={!canEdit}
+            label="Pedir sinal nos agendamentos"
+            className="mt-0.5"
+          />
+          <div>
+            <p className="text-sm font-medium">Pedir sinal</p>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              O horário é marcado mesmo sem o sinal: a agenda mostra quem ainda não pagou.
+            </p>
+          </div>
+        </div>
+
+        {sinal && (
+          <>
+            <div className="grid grid-cols-2 gap-4 mt-4 max-w-sm">
+              <div className="space-y-1.5">
+                <Label htmlFor="sinal-pct">Sinal (% do total)</Label>
+                <Input id="sinal-pct" value={sinalPct} onChange={(e) => setSinalPct(e.target.value)} inputMode="decimal" disabled={!canEdit} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="sinal-horas">Cancelar até (horas)</Label>
+                <Input id="sinal-horas" value={sinalHoras} onChange={(e) => setSinalHoras(e.target.value)} inputMode="numeric" disabled={!canEdit} />
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground mt-2">
+              Cancelou dentro do prazo: o sinal vira saldo dela. Faltou ou cancelou depois: fica com o
+              salão. Se foi você quem cancelou, vira saldo. Mudar a regra não afeta sinais já pagos.
+            </p>
+          </>
         )}
       </Card>
 

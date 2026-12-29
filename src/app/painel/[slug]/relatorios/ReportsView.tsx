@@ -43,6 +43,8 @@ export type ReportData = {
   faturamento: number;
   atendimentos: number;
   despesas: number;
+  /** sinal de quem faltou ou cancelou em cima da hora; entra no líquido */
+  sinais_retidos?: number;
   liquido: number;
   ticket_medio: number;
   by_payment: { method: string; total: number }[];
@@ -96,6 +98,9 @@ const PAYMENT_LABELS: Record<string, string> = {
   credito: "Crédito",
   debito: "Débito",
   cartao: "Cartão",
+  split: "Dividido",
+  saldo: "Saldo da cliente",
+  sinal: "Sinal",
 };
 const payLabel = (m: string) => PAYMENT_LABELS[m] ?? m;
 
@@ -526,7 +531,8 @@ function FinanceiroTab({
   const kpis = [
     { icon: Wallet, label: "Faturamento", value: d.faturamento, anterior: prev?.faturamento, tone: "text-primary" },
     { icon: TrendDown, label: "Despesas", value: d.despesas, anterior: prev?.despesas, tone: "text-red-600", menorMelhor: true },
-    { icon: Coins, label: "Líquido", value: d.liquido, anterior: prev?.liquido, tone: d.liquido >= 0 ? "text-emerald-600" : "text-red-600" },
+    { icon: Coins, label: "Líquido", value: d.liquido, anterior: prev?.liquido, tone: d.liquido >= 0 ? "text-emerald-600" : "text-red-600",
+      sub: d.sinais_retidos ? `Inclui ${formatBRL(d.sinais_retidos)} de sinais retidos` : undefined },
     { icon: Receipt, label: "Ticket médio", value: d.ticket_medio, anterior: prev?.ticket_medio, sub: `${d.atendimentos} atendimento${d.atendimentos === 1 ? "" : "s"}` },
   ];
   const { lines, alert } = financeiroNarration(d, prev, prevLabel);

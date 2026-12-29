@@ -52,8 +52,12 @@ dc exec -T -e ORIGEM -e AMBIENTE -e PUSH_WEBHOOK_SECRET -e WHATSAPP_WEBHOOK_SECR
 {
   cat "$(valor REPO_DIR)/supabase/migrations/20261222_functions_base_url.sql"
   echo 'alter function public.functions_base_url() owner to postgres;'
+  # Daqui em diante, dono = postgres, como na nuvem (senão o verificar.sh acusa).
+  echo 'set role postgres;'
   cat "$(valor REPO_DIR)/supabase/migrations/20261224_tolerancia_atraso.sql"
   cat "$(valor REPO_DIR)/supabase/migrations/20261225_comissoes_e_ao_vivo.sql"
+  cat "$(valor REPO_DIR)/supabase/migrations/20261229_fecha_funcoes_visitante.sql"
+  cat "$(valor REPO_DIR)/supabase/migrations/20261229_saldo_e_sinal.sql"
 } | sql_vps -1
 echo "notify pgrst, 'reload schema';" | sql_vps
 ok "segredos, endereço das fotos e das funções"

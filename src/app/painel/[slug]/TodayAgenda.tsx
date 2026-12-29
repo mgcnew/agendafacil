@@ -9,7 +9,11 @@ import { MotionModal } from "@/components/MotionModal";
 import Link from "next/link";
 import { formatBRL, formatDuration } from "@/lib/utils";
 import { cn } from "@/lib/utils";
-import { receitaNaoEntrouNoCaixa, type ResultadoCobranca } from "@/lib/checkout";
+import { chargeAppointment, receitaNaoEntrouNoCaixa, type ResultadoCobranca } from "@/lib/checkout";
+import { dividirConta } from "@/lib/conta";
+import { mensagemRpc } from "@/lib/erroSupabase";
+import { ContaCobranca } from "@/components/ContaCobranca";
+import { useConta } from "@/components/useConta";
 import type { Tables } from "@/lib/database.types";
 import { getAnamnesisConfig, anamnesisToForm, HEALTH_CONDITIONS, type Niche } from "@/lib/anamnesis";
 import {
@@ -72,19 +76,21 @@ function FinalizeModal({
   const [err, setErr]       = useState<string | null>(null);
   const [warn, setWarn]     = useState<string[] | null>(null);
   const [semCaixa, setSemCaixa] = useState(false);
+  const { conta, contaFalhou, recarregarConta } = useConta(supabase, item.id);
+  const [usarSaldo, setUsarSaldo] = useState(false);
+  const divisao = dividirConta({ total: item.price, servicos: item.price, desconto: 0, conta, usarSaldo });
+  const quitado = divisao.falta <= 0 && (divisao.sinal > 0 || divisao.saldo > 0);
 
   async function finalize() {
     setBusy(true); setErr(null);
-    const { data, error } = await supabase.rpc("finalize_appointment" as never, {
-      p_appointment: item.id,
-      p_payment_method: method,
-    } as never);
-    if (error) {
-      setErr("Não foi possível finalizar. Tente novamente.");
+    let resultado: ResultadoCobranca | null;
+    try {
+      resultado = await chargeAppointment(supabase, item.id, method, 0, undefined, null, { saldo: divisao.saldo, troco: 0 });
+    } catch (e) {
+      setErr(mensagemRpc(e, "Não foi possível finalizar. Tente novamente."));
       setBusy(false);
       return;
     }
-    const resultado = data as ResultadoCobranca | null;
     const warnings = resultado?.stock_warnings ?? [];
     const foraDoCaixa = receitaNaoEntrouNoCaixa(resultado);
     if (warnings.length > 0 || foraDoCaixa) {
@@ -139,7 +145,15 @@ function FinalizeModal({
               <span className="text-sm text-muted-foreground">Total</span>
               <span className="font-display text-xl font-bold text-primary">{formatBRL(item.price)}</span>
             </div>
-            <div className="mt-4">
+            {conta && (
+              <ContaCobranca conta={conta} divisao={divisao} usarSaldo={usarSaldo} onUsarSaldo={setUsarSaldo} disabled={busy} />
+            )}
+            {contaFalhou && (
+              <p role="alert" className="text-sm text-red-600 mt-3">
+                Não deu para conferir se ela já pagou sinal. Verifique a internet antes de cobrar.
+              </p>
+            )}
+            <div className={quitado ? "hidden" : "mt-4"}>
               <p id="forma-pgto" className="text-xs text-muted-foreground mb-1.5">Forma de pagamento</p>
               <div role="radiogroup" aria-labelledby="forma-pgto" className="grid grid-cols-3 gap-2">
                 {PAYMENT_METHODS.map(m => (
@@ -160,10 +174,14 @@ function FinalizeModal({
             </div>
             {err && <p role="alert" className="text-sm text-red-600 mt-3">{err}</p>}
             <div className="flex gap-2 mt-5">
-              <Button onClick={finalize} disabled={busy} className="flex-1">
-                {busy && <CircleNotch aria-hidden className="h-4 w-4 animate-spin" />}
-                {busy ? "Registrando…" : "Confirmar e receber"}
-              </Button>
+              {contaFalhou ? (
+                <Button onClick={recarregarConta} variant="outline" className="flex-1">Tentar de novo</Button>
+              ) : (
+                <Button onClick={finalize} disabled={busy || !conta} className="flex-1">
+                  {(busy || !conta) && <CircleNotch aria-hidden className="h-4 w-4 animate-spin" />}
+                  {busy ? "Registrando…" : quitado ? "Concluir, já está pago" : "Confirmar e receber"}
+                </Button>
+              )}
               <Button variant="ghost" onClick={onClose} disabled={busy}>Cancelar</Button>
             </div>
           </>

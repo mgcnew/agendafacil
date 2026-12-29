@@ -13,6 +13,7 @@ import { maskBrPhone, toStoredPhone } from "@/lib/whatsapp/phone";
 import type { Tables } from "@/lib/database.types";
 import { uploadClientPhoto, removeClientPhoto } from "./clientPhotoActions";
 import { ConquistasLista, type ConquistasResposta } from "@/components/Conquistas";
+import { SaldoTab, type SaldoCliente } from "./SaldoTab";
 import { AllergiesCard, HealthTimeline, useHealthRecord, type AllergyDraft, type RecordAppt } from "./HealthRecord";
 import {
   getAnamnesisConfig,
@@ -35,6 +36,7 @@ import {
   Envelope,
   Heartbeat,
   Phone,
+  PiggyBank,
   ShieldCheck,
   Sparkle,
   Star,
@@ -75,11 +77,14 @@ const STATUS_LABEL: Record<string, string> = {
   completed: "Concluído", cancelled: "Cancelado", no_show: "Faltou",
 };
 
-type Tab = "dados" | "anamnese" | "historico" | "conquistas";
+type Tab = "dados" | "anamnese" | "historico" | "saldo" | "conquistas";
 
 export function ClientDetail({
-  slug, client, anamnesis, history, stats, canManage, niche, isVip, birthday, reactivation, conquistas,
+  slug, client, anamnesis, history, stats, canManage, niche, isVip, birthday, reactivation, conquistas, saldo, podeReceber,
 }: {
+  /** null = não carregou */
+  saldo: SaldoCliente | null;
+  podeReceber: boolean;
   slug: string;
   client: Client;
   anamnesis: Anamnesis | null;
@@ -110,6 +115,7 @@ export function ClientDetail({
     ["dados", "Dados", User],
     ["anamnese", "Anamnese", Heartbeat],
     ["historico", "Histórico", ClockCounterClockwise],
+    ...(saldo ? [["saldo", "Saldo", PiggyBank] as const] : []),
     ...(mostraConquistas ? [["conquistas", "Conquistas", Trophy] as const] : []),
   ] as const;
 
@@ -167,6 +173,7 @@ export function ClientDetail({
         <StatBox label="Última visita" value={stats.lastVisit ? formatDate(stats.lastVisit) : "—"} />
         <StatBox label="Faltas" value={String(stats.noShows)} warn={stats.noShows > 0} />
         <StatBox label="Cancelamentos" value={String(stats.cancellations)} warn={stats.cancellations > 0} />
+        {saldo && Number(saldo.balance) > 0 && <StatBox label="Saldo" value={formatBRL(Number(saldo.balance))} />}
         <StatBox label="Profissional favorito" value={stats.favoritePro ?? "—"} />
       </div>
 
@@ -210,7 +217,7 @@ export function ClientDetail({
         role="tablist"
         aria-label="Seções da ficha"
         onKeyDown={tablistKeys(abas.map(([k]) => k), tab, setTab)}
-        className="flex gap-1 border-b border-border"
+        className="flex gap-1 overflow-x-auto no-scrollbar border-b border-border"
       >
         {abas.map(([key, label, Icon]) => (
           <button
@@ -222,7 +229,7 @@ export function ClientDetail({
             aria-selected={tab === key}
             tabIndex={tab === key ? 0 : -1}
             onClick={() => setTab(key)}
-            className={`flex items-center gap-1.5 border-b-2 -mb-px px-4 py-2.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)] ${
+            className={`flex items-center gap-1.5 shrink-0 border-b-2 px-4 py-2.5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)] ${
               tab === key
                 ? "border-primary text-primary"
                 : "border-transparent text-muted-foreground hover:text-foreground"
@@ -262,6 +269,11 @@ export function ClientDetail({
       {tab === "historico" && (
         <div id="painel-historico" role="tabpanel" aria-labelledby="aba-historico">
           <HistoricoTab history={history} />
+        </div>
+      )}
+      {tab === "saldo" && saldo && (
+        <div id="painel-saldo" role="tabpanel" aria-labelledby="aba-saldo">
+          <SaldoTab clientId={client.id} nome={firstName} saldo={saldo} podeReceber={podeReceber} onSaved={() => router.refresh()} />
         </div>
       )}
       {tab === "conquistas" && conquistas && (

@@ -5,6 +5,9 @@ import { mensagemRpc } from "@/lib/erroSupabase";
 import { MotionModal } from "@/components/MotionModal";
 import { Button, Card, Input, Label } from "@/components/ui";
 import { formatBRL } from "@/lib/utils";
+import { ContaCobranca } from "@/components/ContaCobranca";
+import { Switch } from "@/components/Switch";
+import { dividirConta, type ContaCliente } from "@/lib/conta";
 import {
   CaretLeft,
   Check,
@@ -13,6 +16,8 @@ import {
   DeviceMobile,
   Gift,
   Money,
+  PiggyBank,
+  Ticket,
   X,
 } from "@phosphor-icons/react/dist/ssr";
 
@@ -22,6 +27,9 @@ export const PAY_META: Record<string, { label: string; icon: React.ElementType }
   debito: { label: "Débito", icon: CreditCard },
   credito: { label: "Crédito", icon: CreditCard },
   cartao: { label: "Cartão", icon: CreditCard }, // legado — exibição de dados antigos
+  // Pagos antes: não são dinheiro novo no caixa (ver jaRecebidoAntes).
+  saldo: { label: "Saldo da cliente", icon: PiggyBank },
+  sinal: { label: "Sinal já pago", icon: Ticket },
 };
 
 export const PICKER_METHODS = ["dinheiro", "pix", "debito", "credito"] as const;
@@ -50,6 +58,7 @@ export function PaymentPickerModal({
   allowDiscount = false, maxDiscountPercent = 0,
   allowSplit = false,
   vales = [],
+  conta = null, servicos,
   onClose, onConfirm,
 }: {
   title: string;
@@ -62,12 +71,17 @@ export function PaymentPickerModal({
   allowSplit?: boolean;
   /** vales de conquista da cliente (só em cobrança de atendimento) */
   vales?: ValeOpcao[];
+  /** sinal e saldo da cliente (só em cobrança de atendimento) */
+  conta?: ContaCliente | null;
+  /** parte do total que sinal e saldo podem pagar; padrão: tudo */
+  servicos?: number;
   onClose: () => void;
   onConfirm: (
     payment: string,
     discount: number,
     splits?: { method: string; amount: number }[],
     rewardId?: string | null,
+    uso?: { saldo: number; troco: number },
   ) => Promise<void>;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
@@ -84,7 +98,7 @@ export function PaymentPickerModal({
   const rawDisc = discMode === "percent"
     ? total * (parseFloat(discInput.replace(",", ".")) || 0) / 100
     : parseFloat(discInput.replace(",", ".")) || 0;
-  const discount = showDiscount ? Math.min(Math.max(0, rawDisc), maxValue, total) : 0;
+  const discount = showDiscount ? Math.round(Math.min(Math.max(0, rawDisc), maxValue, total) * 100) / 100 : 0;
   // Vale de conquista: soma com o desconto manual, sem passar do total. O
   // banco recalcula ao finalizar; aqui é só para a conta bater na tela.
   const [valeId, setValeId] = useState<string | null>(null);
@@ -92,13 +106,21 @@ export function PaymentPickerModal({
   const valeDesconto = vale ? Math.min(vale.discount ?? 0, total) : 0;
   const descontoTotal = Math.min(discount + valeDesconto, total);
   const net = total - descontoTotal;
+  const [usarSaldo, setUsarSaldo] = useState(false);
+  const [guardarTroco, setGuardarTroco] = useState(false);
+  const divisao = dividirConta({ total, servicos: servicos ?? total, desconto: descontoTotal, conta, usarSaldo });
+  // O que ainda entra agora: é sobre isto que valem troco e divisão.
+  const falta = divisao.falta;
+  const quitado = falta <= 0 && (divisao.sinal > 0 || divisao.saldo > 0);
   const receivedNum = parseFloat(received.replace(",", ".")) || 0;
-  const troco = receivedNum - net;
+  const troco = Math.round((receivedNum - falta) * 100) / 100;
+  const podeGuardarTroco = !!conta?.temCliente && divisao.faltaServicos > 0 && troco > 0;
+  const trocoGuardado = podeGuardarTroco && guardarTroco ? troco : 0;
 
   const splitMethods = splits.map((sp) => sp.method);
   const availableSplitMethods = PICKER_METHODS.filter((m) => !splitMethods.includes(m));
   const splitsTotal = splits.reduce((s, sp) => s + (parseFloat(sp.amount.replace(",", ".")) || 0), 0);
-  const splitRemaining = net - splitsTotal;
+  const splitRemaining = falta - splitsTotal;
   const splitReady = splits.length >= 2 && Math.abs(splitRemaining) < 0.01;
 
   function addSplit(method: string) {
@@ -115,7 +137,10 @@ export function PaymentPickerModal({
     setBusy(m);
     setErr(null);
     try {
-      await onConfirm(m, discount, undefined, vale?.id ?? null);
+      await onConfirm(m, discount, undefined, vale?.id ?? null, {
+        saldo: divisao.saldo,
+        troco: m === "dinheiro" ? trocoGuardado : 0,
+      });
     } catch (e) {
       setErr(mensagemRpc(e, "Não foi possível concluir. Tente novamente."));
       setBusy(null);
@@ -130,7 +155,7 @@ export function PaymentPickerModal({
     setBusy("split");
     setErr(null);
     try {
-      await onConfirm("split", discount, parsed, vale?.id ?? null);
+      await onConfirm("split", discount, parsed, vale?.id ?? null, { saldo: divisao.saldo, troco: 0 });
     } catch (e) {
       setErr(mensagemRpc(e, "Não foi possível concluir. Tente novamente."));
       setBusy(null);
@@ -226,10 +251,27 @@ export function PaymentPickerModal({
             {formatBRL(net)}
           </span>
         </div>
+        {conta && (
+          <ContaCobranca
+            conta={conta}
+            divisao={divisao}
+            usarSaldo={usarSaldo}
+            onUsarSaldo={setUsarSaldo}
+            disabled={!!busy}
+          />
+        )}
         {err && <p role="alert" className="text-sm text-red-600 mt-3">{err}</p>}
 
-        {/* ── modo split ── */}
-        {splitMode ? (
+        {quitado ? (
+          <Button
+            onClick={() => confirm(divisao.saldo > 0 ? "saldo" : "sinal")}
+            disabled={busy !== null}
+            className="w-full mt-4"
+          >
+            {busy ? <CircleNotch className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Concluir, já está pago
+          </Button>
+        ) : /* ── modo split ── */
+        splitMode ? (
           <div className="mt-4 space-y-3">
             <button
               onClick={() => { setSplitMode(false); setSplits([]); }}
@@ -319,17 +361,17 @@ export function PaymentPickerModal({
             </button>
             <div className="space-y-1.5">
               <Label htmlFor="received">Valor recebido (R$)</Label>
-              <Input id="received" autoFocus value={received} onChange={(e) => setReceived(e.target.value)} inputMode="decimal" placeholder={formatBRL(net)} />
+              <Input id="received" autoFocus value={received} onChange={(e) => setReceived(e.target.value)} inputMode="decimal" placeholder={formatBRL(falta)} />
             </div>
             <div className="flex gap-1.5 flex-wrap">
-              {[net, 50, 100, 200].map((v) => (
+              {[falta, 50, 100, 200].map((v) => (
                 <button
                   key={v}
                   type="button"
-                  onClick={() => setReceived(v === net ? net.toFixed(2).replace(".", ",") : String(v))}
+                  onClick={() => setReceived(v === falta ? falta.toFixed(2).replace(".", ",") : String(v))}
                   className="flex-1 min-w-[4rem] rounded-[var(--radius)] border border-border px-2 py-1.5 text-xs font-medium hover:border-primary hover:bg-primary/5 transition"
                 >
-                  {v === net ? "Exato" : formatBRL(v)}
+                  {v === falta ? "Exato" : formatBRL(v)}
                 </button>
               ))}
             </div>
@@ -341,7 +383,18 @@ export function PaymentPickerModal({
                 <span className="font-display text-base">{formatBRL(Math.abs(troco))}</span>
               </div>
             )}
-            <Button onClick={() => confirm("dinheiro")} disabled={busy !== null} className="w-full">
+            {podeGuardarTroco && (
+              <div className="flex items-center justify-between gap-3 rounded-[var(--radius)] border border-border px-4 py-3 text-sm">
+                <span>
+                  Guardar o troco como saldo
+                  <span className="block text-xs text-muted-foreground">
+                    {guardarTroco ? "Não devolva o troco: fica na ficha dela." : "Ela usa na próxima visita."}
+                  </span>
+                </span>
+                <Switch checked={guardarTroco} onChange={setGuardarTroco} disabled={!!busy} label="Guardar o troco como saldo" />
+              </div>
+            )}
+            <Button onClick={() => confirm("dinheiro")} disabled={busy !== null || (received !== "" && troco < 0)} className="w-full">
               {busy ? <CircleNotch className="h-4 w-4 animate-spin" /> : <Money className="h-4 w-4" />} Confirmar em dinheiro
             </Button>
           </div>

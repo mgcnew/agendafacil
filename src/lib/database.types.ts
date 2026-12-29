@@ -84,6 +84,76 @@ export type Database = {
           },
         ]
       }
+      appointment_deposits: {
+        Row: {
+          amount: number
+          appointment_id: string | null
+          auto_settled: boolean
+          cancel_hours: number
+          cash_tx_id: string | null
+          client_id: string | null
+          created_at: string
+          created_by: string | null
+          id: string
+          payment_method: string
+          salon_id: string
+          settled_at: string | null
+          status: string
+        }
+        Insert: {
+          amount: number
+          appointment_id?: string | null
+          auto_settled?: boolean
+          cancel_hours: number
+          cash_tx_id?: string | null
+          client_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          payment_method: string
+          salon_id: string
+          settled_at?: string | null
+          status?: string
+        }
+        Update: {
+          amount?: number
+          appointment_id?: string | null
+          auto_settled?: boolean
+          cancel_hours?: number
+          cash_tx_id?: string | null
+          client_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          payment_method?: string
+          salon_id?: string
+          settled_at?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "appointment_deposits_appointment_id_fkey"
+            columns: ["appointment_id"]
+            isOneToOne: false
+            referencedRelation: "appointments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "appointment_deposits_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "appointment_deposits_salon_id_fkey"
+            columns: ["salon_id"]
+            isOneToOne: false
+            referencedRelation: "salons"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       appointment_segments: {
         Row: {
           appointment_id: string
@@ -2414,6 +2484,9 @@ export type Database = {
           achievement_rewards: Json
           cash_discount_enabled: boolean
           cash_max_discount_percent: number
+          deposit_cancel_hours: number
+          deposit_enabled: boolean
+          deposit_percent: number
           cep: string | null
           city: string | null
           color_theme: string
@@ -2460,6 +2533,9 @@ export type Database = {
           achievement_rewards?: Json
           cash_discount_enabled?: boolean
           cash_max_discount_percent?: number
+          deposit_cancel_hours?: number
+          deposit_enabled?: boolean
+          deposit_percent?: number
           cep?: string | null
           city?: string | null
           color_theme?: string
@@ -2506,6 +2582,9 @@ export type Database = {
           achievement_rewards?: Json
           cash_discount_enabled?: boolean
           cash_max_discount_percent?: number
+          deposit_cancel_hours?: number
+          deposit_enabled?: boolean
+          deposit_percent?: number
           cep?: string | null
           city?: string | null
           color_theme?: string
@@ -3570,6 +3649,9 @@ export type Database = {
           allow_simultaneous: boolean
           cash_discount_enabled: boolean
           cash_max_discount_percent: number
+          deposit_cancel_hours: number
+          deposit_enabled: boolean
+          deposit_percent: number
           cep: string | null
           city: string | null
           color_theme: string

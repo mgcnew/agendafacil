@@ -102,6 +102,32 @@ Hoje os acessos passam pelo Caddy do outro sistema, por uma ligação temporári
 - [ ] Seguir a Parte 3 do [MIGRACAO-VPS.md](MIGRACAO-VPS.md). **Os dados são copiados de novo nesse
       dia:** a cópia do ensaio parou em 23/12/2026, 11h35.
 
+## Saldo e sinal (29/12/2026)
+
+Pronto e testado **só no site de teste**. Na produção não existe: o código depende da migração
+`20261229_saldo_e_sinal.sql`, que entra junto na virada (o `03-restaurar.sh` já aplica).
+
+- **Saldo:** a cliente deixa um valor, ou o troco, para usar depois. Fica na ficha dela, sem validade.
+- **Sinal:** Configurações → Caixa. Desligado até o salão ligar (sugestão: 30%, cancelar até 24 h antes).
+  A recepção registra no agendamento e ele é abatido na cobrança. Não há Pix automático.
+- **Destino do sinal:** cliente cancelou no prazo, ou o salão cancelou → vira saldo. Faltou ou cancelou
+  tarde → fica com o salão (dá para mudar no agendamento).
+- **Dinheiro:** entra no caixa no dia em que foi recebido (categorias `saldo` e `sinal`). Quando é
+  usado, a cobrança sai com forma de pagamento `saldo` ou `sinal`, que não soma de novo no caixa. O
+  faturamento conta no dia do atendimento; sinal retido entra no líquido.
+- Toda gravação passa pelas funções do banco; as tabelas só aceitam leitura. Contas da tela: `src/lib/conta.ts`.
+
+## Funções abertas a visitantes (corrigido)
+
+Doze funções do painel (relatórios, convites, reativação, pacotes) respondiam sem login. Fechadas no teste
+e na nuvem em 29/12/2026 com `20261229_fecha_funcoes_visitante.sql`. Pode rodar de novo sem efeito.
+
+## Login persistente (29/12/2026)
+
+No teste; **falta levar para a produção** (não depende do banco nem da virada). O app instalado abre em `/`:
+quem já entrou vai direto ao painel, e o botão Entrar não pede senha a quem está conectado
+(`src/lib/auth/contaNoAparelho.ts`). Sair desconecta só aquele aparelho, antes desconectava todos.
+
 ## Fora da migração
 
 - **Branch `feat/capa-e-passos`:** foto de capa do salão e nova seção "Como funciona". Não está na VPS

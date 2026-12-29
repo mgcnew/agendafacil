@@ -19,9 +19,11 @@ if [ -f "$COPIA/contagens.txt" ]; then
   else aviso "diferenças em relação à cópia (< origem, > aqui). No ensaio é normal em push_subscriptions e no que você usou:"; echo "$dif" | grep '^[<>]' | sed 's/^/        /'; fi
 fi
 if [ -f "$COPIA/permissoes.txt" ]; then
-  # permissoes-novas.txt: o que as migrações aplicadas depois da cópia criam. A linha
-  # inteira tem que bater: se a função nova abrir para visitantes, continua sendo erro.
-  if dif=$(diff <(grep -hv '^#' "$COPIA/permissoes.txt" "$AQUI/sql/permissoes-novas.txt" | LC_ALL=C sort -u) <(sql_vps < "$AQUI/sql/permissoes.sql" | LC_ALL=C sort)); then ok "permissões e regras de acesso como esperado"
+  # permissoes-novas.txt: o que as migrações aplicadas depois da cópia criam ou trocam; vale
+  # no lugar da linha da cópia sobre o mesmo objeto. A linha inteira tem que bater: se a
+  # função nova abrir para visitantes, continua sendo erro.
+  esperado() { awk '/^#/ || !NF { next } { k = $0; sub(/ (definer|rls)=.*/, "", k) } NR == FNR { nova[k] = 1; print; next } !(k in nova)' "$AQUI/sql/permissoes-novas.txt" "$COPIA/permissoes.txt"; }
+  if dif=$(diff <(esperado | LC_ALL=C sort -u) <(sql_vps < "$AQUI/sql/permissoes.sql" | LC_ALL=C sort)); then ok "permissões e regras de acesso como esperado"
   else ruim "permissões diferentes da origem. NÃO abra para o público (< origem, > aqui):"; echo "$dif" | grep '^[<>]' | head -20 | sed 's/^/        /'; fi
 fi
 um() { echo "$1" | sql_vps -At; }

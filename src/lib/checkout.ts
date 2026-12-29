@@ -14,7 +14,7 @@ export type ResultadoCobranca = {
 
 /**
  * Finalizou o atendimento mas a receita NÃO entrou no caixa, porque não havia
- * caixa aberto na hora. O `finalize_appointment` sempre avisou isso no retorno
+ * caixa aberto na hora. O `charge_appointment` sempre avisou isso no retorno
  * (`cash_recorded`), e ninguém lia: o atendimento saía como concluído, o
  * dinheiro não aparecia em lugar nenhum e a tela dizia que deu tudo certo.
  *
@@ -31,18 +31,21 @@ export async function chargeAppointment(
   discount: number,
   splits?: { method: string; amount: number }[],
   rewardId?: string | null,
+  uso?: { saldo: number; troco: number },
 ): Promise<ResultadoCobranca | null> {
   const params: Record<string, unknown> = {
     p_appointment: appointmentId,
     p_discount: discount || 0,
   };
   if (rewardId) params.p_reward = rewardId;
+  if (uso?.saldo) params.p_credit = uso.saldo;
+  if (uso?.troco) params.p_change = uso.troco;
   if (splits && splits.length > 1) {
     params.p_splits = splits;
   } else {
     params.p_payment_method = payment;
   }
-  const { data, error } = await supabase.rpc("finalize_appointment" as never, params as never);
+  const { data, error } = await supabase.rpc("charge_appointment" as never, params as never);
   if (error) throw error;
   return data as ResultadoCobranca | null;
 }

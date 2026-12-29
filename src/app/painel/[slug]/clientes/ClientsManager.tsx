@@ -138,7 +138,11 @@ export function ClientsManager({
     setRemovendo(null);
     if (error) {
       setClients(prev); // restaura: o banco recusou (provável vínculo com agendamentos)
-      setErr(`Não foi possível remover ${c.full_name} — ela pode ter agendamentos vinculados.`);
+      setErr(
+        error.message === "client_has_credit"
+          ? `${c.full_name} tem saldo ou sinal pago. Devolva ou use o valor antes de remover.`
+          : `Não foi possível remover ${c.full_name} — ela pode ter agendamentos vinculados.`,
+      );
     }
   }
 

@@ -51,7 +51,7 @@ export default async function AgendaPage({
       .eq("salon_id", membership.salon_id),
     supabase
       .from("salons")
-      .select("cash_discount_enabled, cash_max_discount_percent, home_service_enabled, home_first_km_fee, home_extra_km_fee, home_max_km, street, street_number, neighborhood, city, state, address")
+      .select("cash_discount_enabled, cash_max_discount_percent, deposit_enabled, home_service_enabled, home_first_km_fee, home_extra_km_fee, home_max_km, street, street_number, neighborhood, city, state, address")
       .eq("id", membership.salon_id)
       .maybeSingle(),
   ]);
@@ -120,6 +120,8 @@ export default async function AgendaPage({
       myMemberId={membership.id}
       canDiscount={canDiscount}
       maxDiscountPercent={maxDiscountPercent}
+      podeReceber={perms.has("cash.manage")}
+      pedeSinal={!!salonCfg?.deposit_enabled}
     />
   );
 }

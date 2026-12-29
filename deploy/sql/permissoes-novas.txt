@@ -1,2 +1,38 @@
-# Permissões criadas por migrações que a nuvem não tem (ver verificar.sh). 20261225_comissoes_e_ao_vivo.sql:
+# Permissões criadas ou trocadas por migrações que a nuvem não tem (ver verificar.sh).
+# Uma linha daqui substitui a da cópia quando fala do mesmo objeto.
+# 20261225_comissoes_e_ao_vivo.sql, 20261229_fecha_funcoes_visitante.sql e 20261229_saldo_e_sinal.sql:
+funcao _can_cash(uuid) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao _check_money(numeric,text) definer=false dono=postgres anon=false authenticated=false service_role=true
+funcao _credit_balance(uuid) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao _credit_lock(uuid) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao _open_cash(uuid) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao _settle_deposit(uuid,text,boolean,boolean) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao add_client_credit(uuid,numeric,text,text) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao agenda_revenue_by_hour(uuid,integer,integer) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao appointment_credit(uuid) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao appointments_deposit_to_credit() definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao appointments_settle_deposit() definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao charge_appointment(uuid,text,numeric,jsonb,uuid,numeric,numeric) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao client_credit(uuid) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao clients_keep_credit() definer=true dono=postgres anon=false authenticated=false service_role=true
 funcao commission_totals(uuid,timestamp with time zone,timestamp with time zone,uuid) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao create_invite(uuid,text,member_role,numeric,text) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao marketing_winback(uuid,integer,integer) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao public_deposit_rule(uuid) definer=true dono=postgres anon=true authenticated=true service_role=true
+funcao public_my_credit(uuid,text) definer=true dono=postgres anon=true authenticated=true service_role=true
+funcao receivable_today(uuid) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao redeem_package(uuid,uuid) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao refund_client_credit(uuid,numeric,text,text) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao register_deposit(uuid,numeric,text) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao report_heatmap(uuid,timestamp with time zone,timestamp with time zone) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao report_overview(uuid,timestamp with time zone,timestamp with time zone) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao report_reactivation(uuid,integer) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao revoke_invite(uuid) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao sell_package(uuid,uuid,uuid,text) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao settle_deposit(uuid,text) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao upcoming_birthdays(uuid,integer) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao whatsapp_winback_send(uuid,uuid,text,uuid) definer=true dono=postgres anon=false authenticated=true service_role=true
+politica public.appointment_deposits appointment_deposits_select SELECT {authenticated} fe656af20bb23dab064a4912c0737ef3
+politica public.client_credit_entries client_credit_select SELECT {authenticated} fe656af20bb23dab064a4912c0737ef3
+tabela appointment_deposits rls=true anon= authenticated=r service_role=rawd
+tabela client_credit_entries rls=true anon= authenticated=r service_role=rawd

@@ -5,6 +5,7 @@ import { buscarTodos, carregar, carregarUma } from "@/lib/supabase/consulta";
 import { computeVipIds, nextBirthday, type ClientOverviewRow } from "@/lib/clients";
 import type { ConquistasResposta } from "@/components/Conquistas";
 import { ClientDetail } from "./ClientDetail";
+import type { SaldoCliente } from "./SaldoTab";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +27,7 @@ export default async function ClientDetailPage({
   );
   if (!client) notFound();
 
-  const [{ data: anamnesis }, { data: history }, { data: allAppts }, { data: overviewRows }, { data: reactRaw }, { data: conquistasRaw }] =
+  const [{ data: anamnesis }, { data: history }, { data: allAppts }, { data: overviewRows }, { data: reactRaw }, { data: conquistasRaw }, { data: saldoRaw }] =
     await carregar([
       supabase.from("client_anamnesis").select("*").eq("client_id", id).maybeSingle(),
       supabase
@@ -49,6 +50,7 @@ export default async function ClientDetailPage({
       supabase.rpc("report_reactivation" as never, { p_salon: membership.salon_id, p_min_days: 14 } as never),
       // Selos e troféus (mesmo cálculo que a cliente vê no link).
       supabase.rpc("client_achievements_panel" as never, { p_client: id } as never),
+      supabase.rpc("client_credit" as never, { p_client: id } as never),
     ]);
 
   const all = allAppts ?? [];
@@ -98,6 +100,8 @@ export default async function ClientDetailPage({
       isVip={isVip}
       birthday={birthday}
       reactivation={reactivation ? { daysSince: reactivation.days_since, overdueBy: reactivation.overdue_by } : null}
+      saldo={(saldoRaw as SaldoCliente | null) ?? null}
+      podeReceber={perms.has("cash.manage")}
       conquistas={(conquistasRaw as ConquistasResposta | null) ?? null}
     />
   );

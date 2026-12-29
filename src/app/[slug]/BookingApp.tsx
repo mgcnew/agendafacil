@@ -16,6 +16,7 @@ import { Calendar } from "@/components/Calendar";
 import { ConquistasLista, conquistasNovas, type ConquistasResposta } from "@/components/Conquistas";
 import { TimeSlots } from "@/components/TimeSlots";
 import { formatBRL, formatServicePrice, formatDuration, formatDateLong } from "@/lib/utils";
+import { prazoTexto, sinalAoCancelar } from "@/lib/conta";
 import type { Json } from "@/lib/database.types";
 import {
   EMPTY_ANAMNESIS,
@@ -208,7 +209,12 @@ export type Catalogo = {
   descontos: Desconto[];
   categorias: Category[];
   galeria: GalleryPhoto[];
+  /** null = o salão não pede sinal */
+  sinal: RegraSinal | null;
 };
+type RegraSinal = { percent: number; cancel_hours: number };
+/** Sinal já pago de um horário desta pessoa. */
+type SinalPago = { appointment_id: string; amount: number; cancel_hours: number };
 
 const mapaDescontos = (rows: Desconto[]): Record<string, number> =>
   Object.fromEntries(rows.map((r) => [r.service_id, Number(r.discount_percent)]));
@@ -241,6 +247,9 @@ export function BookingApp({ salon, catalogo }: { salon: Salon; catalogo: Catalo
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [loadingServices, setLoadingServices] = useState(!catalogo);
   const [catalogoFalhou, setCatalogoFalhou] = useState(false);
+  const [regraSinal, setRegraSinal] = useState<RegraSinal | null>(catalogo?.sinal ?? null);
+  const [sinais, setSinais] = useState<SinalPago[]>([]);
+  const [saldo, setSaldo] = useState(0);
   const [tentativaCatalogo, setTentativaCatalogo] = useState(0);
   const [slots, setSlots] = useState<string[]>([]);
   const [slot, setSlot] = useState<string | null>(null);
@@ -366,6 +375,7 @@ export function BookingApp({ salon, catalogo }: { salon: Salon; catalogo: Catalo
     : emCasa && !endereco.street_number.trim()
     ? "Falta o número do endereço."
     : null;
+  const valorSinal = Math.round(((totalPrice + taxaDomicilio) * Number(regraSinal?.percent ?? 0))) / 100;
   const totalPriceLabel = hasOnRequest
     ? "A combinar"
     : (hasFrom ? "A partir de " : "") + formatBRL(totalPrice + taxaDomicilio);
@@ -418,13 +428,16 @@ export function BookingApp({ salon, catalogo }: { salon: Salon; catalogo: Catalo
       supabase.rpc("public_professionals", { p_salon: salon.id }),
       supabase.rpc("public_professional_services", { p_salon: salon.id }),
       supabase.rpc("public_campaign_discounts", { p_salon: salon.id }),
+      // Junto do essencial: sem isto a cliente confirmaria sem ver a regra.
+      supabase.rpc("public_deposit_rule" as never, { p_salon: salon.id } as never),
     ])
-      .then(([svc, equipe, vinculos, descontos]) => {
+      .then(([svc, equipe, vinculos, descontos, sinal]) => {
         if (!vivo) return;
         setServices((svc.data as Service[]) ?? []);
         setPros((equipe.data as Professional[]) ?? []);
         setProSvc((vinculos.data as Vinculo[]) ?? []);
         setDiscounts(mapaDescontos((descontos.data as Desconto[]) ?? []));
+        setRegraSinal((sinal.data as unknown as RegraSinal | null) ?? null);
         setCatalogoFalhou(false);
         setLoadingServices(false);
         setProsLoaded(true);
@@ -606,12 +619,18 @@ export function BookingApp({ salon, catalogo }: { salon: Salon; catalogo: Catalo
     // `p_phone` leva a chave do aparelho (nome antigo do parâmetro no banco).
     const ph = userId ? null : deviceToken(salon.slug, false);
     if (!userId && !ph) return;
-    const [ap, wl, cq] = await Promise.all([
+    const [ap, wl, cq, cr] = await Promise.all([
       supabase.rpc("public_my_appointments" as never, { p_salon: salon.id, p_phone: ph } as never),
       supabase.rpc("public_my_waitlist" as never, { p_salon: salon.id, p_phone: ph } as never),
       supabase.rpc("public_my_achievements" as never, { p_salon: salon.id, p_phone: ph } as never),
+      supabase.rpc("public_my_credit" as never, { p_salon: salon.id, p_phone: ph } as never),
     ]);
-    setMineErr(!!(ap.error || wl.error));
+    setMineErr(!!(ap.error || wl.error || cr.error));
+    if (!cr.error) {
+      const r = cr.data as unknown as { balance: number; deposits: SinalPago[] } | null;
+      setSinais(r?.deposits ?? []);
+      setSaldo(Number(r?.balance ?? 0));
+    }
     // Conquista é enfeite: se falhar, a aba só não aparece.
     if (!cq.error) setConquistas((cq.data as unknown as ConquistasResposta) ?? null);
     if (!ap.error) setMine((ap.data as unknown as Appt[]) ?? []);
@@ -784,7 +803,12 @@ export function BookingApp({ salon, catalogo }: { salon: Salon; catalogo: Catalo
   }
 
   async function cancelAppt(a: Appt) {
-    if (!window.confirm("Cancelar este agendamento? O horário será liberado para outros clientes.")) return;
+    const pago = sinais.find((s) => s.appointment_id === a.id);
+    const aviso = !pago ? ""
+      : sinalAoCancelar(a.starts_at, pago.cancel_hours) === "saldo"
+        ? ` O sinal de ${formatBRL(Number(pago.amount))} vira saldo para você usar em outro dia.`
+        : ` Atenção: faltam menos de ${prazoTexto(pago.cancel_hours)}, e o sinal de ${formatBRL(Number(pago.amount))} fica com o salão.`;
+    if (!window.confirm(`Cancelar este agendamento? O horário será liberado para outros clientes.${aviso}`)) return;
     setCancelingId(a.id);
     setCancelErr(null);
     const { error } = await supabase.rpc("public_cancel_appointment" as never, {
@@ -1845,6 +1869,21 @@ export function BookingApp({ salon, catalogo }: { salon: Salon; catalogo: Catalo
               </div>
             )}
           </Card>
+          {regraSinal && !pedidoAConfirmar && totalPrice + taxaDomicilio > 0 && (
+            <div className="rounded-[var(--radius)] border border-primary/30 bg-primary/5 p-4 text-sm space-y-1">
+              <p className="font-semibold">
+                {hasFrom || hasOnRequest
+                  ? `Este salão pede sinal de ${String(regraSinal.percent).replace(".", ",")}%`
+                  : `Este salão pede sinal de ${formatBRL(valorSinal)}`}
+              </p>
+              <p className="text-muted-foreground">
+                Ele garante a sua vaga e é descontado no dia. O salão combina o pagamento com você depois de agendar.
+                {" "}{regraSinal.cancel_hours > 0
+                  ? `Cancelando até ${prazoTexto(regraSinal.cancel_hours)} antes, o valor vira saldo para outro dia. Depois disso, ou se faltar, fica com o salão.`
+                  : "Cancelando antes do horário, o valor vira saldo para outro dia. Se faltar, fica com o salão."}
+              </p>
+            </div>
+          )}
           {/* role="alert" para o erro chegar em leitor de tela: quem não vê a
               tela apertava o botão e ficava sem retorno nenhum. */}
           {bookErr && (
@@ -1920,6 +1959,11 @@ export function BookingApp({ salon, catalogo }: { salon: Salon; catalogo: Catalo
                 )}
                 .
               </p>
+              {regraSinal && totalPrice + taxaDomicilio > 0 && (
+                <p className="text-sm text-muted-foreground mt-3 max-w-sm mx-auto">
+                  Falta o sinal para garantir a vaga. O salão vai combinar o pagamento com você.
+                </p>
+              )}
             </>
           )}
           <div className="flex flex-col gap-2 mt-8">
@@ -1998,6 +2042,8 @@ export function BookingApp({ salon, catalogo }: { salon: Salon; catalogo: Catalo
           <MineDrawer
             key="mine"
             mine={mine}
+            sinais={sinais}
+            saldo={saldo}
             waitlist={waitlist}
             tab={mineTab}
             onTabChange={setMineTab}
@@ -2238,6 +2284,8 @@ const HISTORICO_PAGINA = 5;
 
 function MineDrawer({
   mine,
+  sinais,
+  saldo,
   waitlist,
   tab,
   onTabChange,
@@ -2257,6 +2305,9 @@ function MineDrawer({
   onSelosVistos,
 }: {
   mine: Appt[];
+  sinais: SinalPago[];
+  /** só vem para quem entrou na conta */
+  saldo: number;
   waitlist: WaitlistEntry[];
   tab: MineTab;
   onTabChange: (t: MineTab) => void;
@@ -2350,6 +2401,11 @@ function MineDrawer({
             </button>
           ))}
         </div>
+        {saldo > 0 && (tab === "next" || tab === "history") && (
+          <p className="mb-3 rounded-[var(--radius)] border border-border bg-secondary p-3 text-sm">
+            Você tem <b>{formatBRL(saldo)}</b> de saldo neste salão. É só avisar na hora de pagar.
+          </p>
+        )}
         {okMsg && (
           <div role="status" className="mb-3 rounded-[var(--radius)] border border-emerald-600/30 bg-emerald-600/10 text-emerald-800 p-3 text-sm flex items-start gap-2">
             <CheckCircle className="h-4 w-4 mt-0.5 shrink-0" />
@@ -2452,6 +2508,7 @@ function MineDrawer({
                 cancellable && a.service_mode !== "home" &&
                 new Date(a.starts_at).getTime() - agora > REMARCAR_ANTECEDENCIA_MS;
               const limiteRemarcar = (a.reschedule_count ?? 0) >= REMARCAR_LIMITE;
+              const sinalPago = sinais.find((s) => s.appointment_id === a.id);
               return (
                 <div key={a.id} className="rounded-[var(--radius)] border border-border p-4">
                   <div className="flex justify-between items-start">
@@ -2466,6 +2523,9 @@ function MineDrawer({
                   </p>
                   <p className="text-sm mt-1">{a.services.join(", ")}</p>
                   <p className="text-sm font-semibold text-primary mt-1">{formatBRL(Number(a.total_price))}</p>
+                  {sinalPago && (
+                    <p className="text-xs text-emerald-700 mt-0.5">Sinal pago: {formatBRL(Number(sinalPago.amount))}</p>
+                  )}
                   {cancellable && (
                     <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
                       {remarcavelAqui && !limiteRemarcar && (

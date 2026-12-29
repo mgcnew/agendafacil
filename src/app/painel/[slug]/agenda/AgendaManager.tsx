@@ -13,6 +13,8 @@ import { cn } from "@/lib/utils";
 import type { Enums } from "@/lib/database.types";
 import { HEALTH_CONDITIONS } from "@/lib/anamnesis";
 import { PaymentPickerModal } from "@/components/PaymentPickerModal";
+import { useConta } from "@/components/useConta";
+import { SinalCard } from "./SinalCard";
 import {
   chargeAppointment as chargeAppointmentRpc,
   addAppointmentService as addAppointmentServiceRpc,
@@ -76,6 +78,7 @@ type Appt    = {
   travel_fee?: number | null;
   home_address?: string | null;
   home_quote_at?: string | null;
+  appointment_deposits?: { status: string; amount: number }[] | null;
   color?: string;
 };
 type ApptService = { id: string; name: string; price: number; duration_min: number };
@@ -330,12 +333,21 @@ function BlockCard({ b, canManage, onDelete }: {
   );
 }
 
+/** "Sinal pago" / "Sem sinal", só enquanto o horário ainda vai acontecer. */
+function seloSinal(a: Appt, pedeSinal: boolean): "Sinal pago" | "Sem sinal" | null {
+  if (a.status !== "pending" && a.status !== "confirmed") return null;
+  if (a.appointment_deposits?.some((d) => d.status === "held")) return "Sinal pago";
+  return pedeSinal && Number(a.total_price) > 0 ? "Sem sinal" : null;
+}
+
 // ── Appointment card (grid block, opens detail modal on click) ─
 // `compact` = card baixo (pouca altura) → 1 linha. `narrow` = faixa estreita
 // (sobreposição, comum com serviços curtos tipo manicure) → empilha hora +
 // nome em 2 linhas bem pequenas, mas NUNCA esconde o nome (era o que
 // deixava o card ilegível no desktop pra atendimentos curtos).
-function ApptCard({ a, color, compact = false, narrow = false, onOpen }: {
+function ApptCard({ a, color, compact = false, narrow = false, pedeSinal = false, onOpen }: {
+  /** o salão pede sinal: avisa quem ainda não pagou */
+  pedeSinal?: boolean;
   a: Appt; color: string; compact?: boolean; narrow?: boolean; onOpen: () => void;
 }) {
   const st = STATUS_META[a.status];
@@ -348,6 +360,7 @@ function ApptCard({ a, color, compact = false, narrow = false, onOpen }: {
   // uma viagem que a cliente talvez recuse — o mesmo problema que o orçamento
   // veio resolver, só que na varredura do dia.
   const aguardandoResposta = emCasa && a.status === "pending" && a.home_quote_at != null;
+  const selo = seloSinal(a, pedeSinal);
   const timeLabel = narrow || compact
     ? fmtHM(a.starts_at)
     : `${fmtHM(a.starts_at)}${a.ends_at ? ` – ${fmtHM(a.ends_at)}` : ""}`;
@@ -376,6 +389,7 @@ function ApptCard({ a, color, compact = false, narrow = false, onOpen }: {
           : aguardandoResposta
           ? " — aguardando a cliente responder ao valor"
           : "") +
+        (selo ? ` — ${selo.toLowerCase()}` : "") +
         (a.clients?.alert_summary ? ` — atenção: ${a.clients.alert_summary}` : "")
       }
       title={
@@ -455,6 +469,14 @@ function ApptCard({ a, color, compact = false, narrow = false, onOpen }: {
               <span className="h-1.5 w-1.5 rounded-full shrink-0" style={{ background: st.dot }} />
               {st.label}
             </span>
+            {selo && (
+              <span className={cn(
+                "rounded-full px-1.5 py-0.5 text-[10px] font-semibold",
+                selo === "Sinal pago" ? "bg-emerald-600 text-white" : "bg-amber-100 text-amber-900",
+              )}>
+                {selo}
+              </span>
+            )}
           </span>
         )}
       </div>
@@ -465,8 +487,13 @@ function ApptCard({ a, color, compact = false, narrow = false, onOpen }: {
 // ── Appointment detail modal ───────────────────────────────────
 function ApptDetailModal({
   appt, color, salonId, slug, onClose, onStatusChange, onFinalize, onReschedule,
-  homeVisit, canManage, onTravelSaved,
+  homeVisit, canManage, onTravelSaved, podeReceber, versaoSinal, onSinalMudou,
 }: {
+  onSinalMudou: () => void;
+  /** pode registrar sinal (mexe no caixa) */
+  podeReceber: boolean;
+  /** muda quando o status foi gravado: o sinal pode ter ganhado destino */
+  versaoSinal: number;
   appt: Appt; color: string; salonId: string; slug: string;
   onClose: () => void;
   onStatusChange: (s: Status) => void;
@@ -668,6 +695,17 @@ function ApptDetailModal({
               </div>
             )}
           </div>
+
+          {/* ── Sinal ───────────────────────────────────────── */}
+          <SinalCard
+            key={`sinal-${appt.id}`}
+            appointmentId={appt.id}
+            status={appt.status}
+            versao={versaoSinal}
+            onMudou={onSinalMudou}
+            podeReceber={podeReceber}
+            podeDecidir={podeReceber || !!canManage}
+          />
 
           {/* ── Inspiração da cliente (fotos que ela marcou na galeria) ── */}
           {inspiration.length > 0 && (
@@ -874,9 +912,9 @@ function useScrollToY(ref: React.RefObject<HTMLDivElement | null>, y: number | n
 // ── Day View ───────────────────────────────────────────────────
 const COL_W_DAY = 160;
 
-function DayView({ date, appts, blocks, pros, activePros, canManageSchedule, canCreate = true, myMemberId, onApptClick, onSlotClick, onDeleteBlock }: {
+function DayView({ date, appts, blocks, pros, activePros, canManageSchedule, canCreate = true, myMemberId, pedeSinal, onApptClick, onSlotClick, onDeleteBlock }: {
   date: string; appts: Appt[]; blocks: Block[]; pros: Pro[]; activePros: Pro[];
-  canManageSchedule: boolean; canCreate?: boolean; myMemberId?: string;
+  canManageSchedule: boolean; canCreate?: boolean; myMemberId?: string; pedeSinal: boolean;
   onApptClick: (a: Appt) => void;
   onSlotClick: (date: string, proId: string, time: string) => void;
   onDeleteBlock: (b: Block) => void;
@@ -969,7 +1007,7 @@ function DayView({ date, appts, blocks, pros, activePros, canManageSchedule, can
                     return (
                       <div key={a.id} className="absolute z-10" style={{ top, height: h, ...laneStyle(ln.lane, ln.lanes) }}
                         onClick={(e) => e.stopPropagation()}>
-                        <ApptCard a={a} color={a.color ?? NO_SERVICE_COLOR} compact={h < 44} narrow={ln.lanes > 1} onOpen={() => onApptClick(a)} />
+                        <ApptCard a={a} pedeSinal={pedeSinal} color={a.color ?? NO_SERVICE_COLOR} compact={h < 44} narrow={ln.lanes > 1} onOpen={() => onApptClick(a)} />
                       </div>
                     );
                   });
@@ -986,9 +1024,9 @@ function DayView({ date, appts, blocks, pros, activePros, canManageSchedule, can
 }
 
 // ── Mobile: lista cronológica do dia (mais confortável que a grade) ──
-function AgendaList({ date, appts, blocks, pros, activePros, canManageSchedule, canCreate = true, myMemberId, onApptClick, onNewAppt, onDeleteBlock }: {
+function AgendaList({ date, appts, blocks, pros, activePros, canManageSchedule, canCreate = true, myMemberId, pedeSinal, onApptClick, onNewAppt, onDeleteBlock }: {
   date: string; appts: Appt[]; blocks: Block[]; pros: Pro[]; activePros: Pro[];
-  canManageSchedule: boolean; canCreate?: boolean; myMemberId?: string;
+  canManageSchedule: boolean; canCreate?: boolean; myMemberId?: string; pedeSinal: boolean;
   onApptClick: (a: Appt) => void;
   onNewAppt: (date: string) => void;
   onDeleteBlock: (b: Block) => void;
@@ -1062,6 +1100,7 @@ function AgendaList({ date, appts, blocks, pros, activePros, canManageSchedule, 
               const a = row.appt;
               const color = a.color ?? getColor(pros, a.member_id);
               const st = STATUS_META[a.status];
+              const selo = seloSinal(a, pedeSinal);
               return (
                 <li key={a.id}>
                   <button
@@ -1085,6 +1124,11 @@ function AgendaList({ date, appts, blocks, pros, activePros, canManageSchedule, 
                       </p>
                       <p className="text-xs text-muted-foreground truncate">
                         {a.salon_members?.display_name ?? "—"}
+                        {selo && (
+                          <span className={selo === "Sinal pago" ? "font-medium text-emerald-700" : "font-medium text-amber-700"}>
+                            {" · "}{selo}
+                          </span>
+                        )}
                       </p>
                     </div>
                     <div className="shrink-0 text-right">
@@ -1175,9 +1219,9 @@ function EmptyDay({ canCreate = true }: { canCreate?: boolean }) {
 // ── Week View ──────────────────────────────────────────────────
 const COL_W_WEEK = 116;
 
-function WeekView({ date, appts, blocks, pros, activePros, canManageSchedule, canCreate = true, myMemberId, onApptClick, onDayClick, onSlotClick, onDeleteBlock }: {
+function WeekView({ date, appts, blocks, pros, activePros, canManageSchedule, canCreate = true, myMemberId, pedeSinal, onApptClick, onDayClick, onSlotClick, onDeleteBlock }: {
   date: string; appts: Appt[]; blocks: Block[]; pros: Pro[]; activePros: Pro[];
-  canManageSchedule: boolean; canCreate?: boolean; myMemberId?: string;
+  canManageSchedule: boolean; canCreate?: boolean; myMemberId?: string; pedeSinal: boolean;
   onApptClick: (a: Appt) => void;
   onDayClick: (d: string) => void;
   onSlotClick: (date: string, time: string) => void;
@@ -1296,7 +1340,7 @@ function WeekView({ date, appts, blocks, pros, activePros, canManageSchedule, ca
                     return (
                       <div key={a.id} className="absolute z-10" style={{ top, height: h, ...laneStyle(ln.lane, ln.lanes) }}
                         onClick={(e) => e.stopPropagation()}>
-                        <ApptCard a={a} color={color} compact={h < 40} narrow={ln.lanes > 1}
+                        <ApptCard a={a} pedeSinal={pedeSinal} color={color} compact={h < 40} narrow={ln.lanes > 1}
                           onOpen={() => onApptClick(a)} />
                       </div>
                     );
@@ -1428,7 +1472,7 @@ function MonthView({ date, appts, pros, activePros, onDayClick, onNewAppt, canCr
 // ── Main component ─────────────────────────────────────────────
 export function AgendaManager({
   salonId, slug, pros, services, clients: initialClients, discounts = {},
-  canManageSchedule = false, myMemberId, canDiscount = false, maxDiscountPercent = 0,
+  canManageSchedule = false, myMemberId, canDiscount = false, maxDiscountPercent = 0, podeReceber = false, pedeSinal = false,
   canManageAppointments = true, canViewAllAppointments = true, homeVisit, homeConfig,
 }: {
   salonId: string; slug: string; pros: Pro[]; services: Service[]; clients: Client[];
@@ -1441,6 +1485,10 @@ export function AgendaManager({
   myMemberId?: string;
   canDiscount?: boolean;
   maxDiscountPercent?: number;
+  /** permissão de caixa: registra sinal */
+  podeReceber?: boolean;
+  /** o salão pede sinal para garantir a vaga */
+  pedeSinal?: boolean;
   /** Tarifa e endereço do salão — só usados em agendamento de domicílio. */
   homeVisit?: HomeVisitConfig;
   /** Tarifa pra tela de criar agendamento. Desligada, a escolha nem aparece. */
@@ -1558,7 +1606,7 @@ export function AgendaManager({
       buscarTodos((de, ate) =>
         supabase
           .from("appointments")
-          .select("id, starts_at, ends_at, status, total_price, member_id, client_id, notes, inspiration_gallery_ids, service_mode, travel_km, travel_fee, travel_minutes, home_address, home_quote_at, clients(full_name, phone, alert_summary, photo_url), salon_members(display_name), appointment_services(service_id)")
+          .select("id, starts_at, ends_at, status, total_price, member_id, client_id, notes, inspiration_gallery_ids, service_mode, travel_km, travel_fee, travel_minutes, home_address, home_quote_at, clients(full_name, phone, alert_summary, photo_url), salon_members(display_name), appointment_services(service_id), appointment_deposits(status, amount)")
           .eq("salon_id", salonId)
           .gte("starts_at", start)
           .lte("starts_at", end)
@@ -1826,6 +1874,7 @@ export function AgendaManager({
     };
   }, [supabase, salonId]);
 
+  const [versaoSinal, setVersaoSinal] = useState(0);
   async function onStatusChange(a: Appt, status: Status) {
     if (status === "completed") {
       setDetailAppt(null);
@@ -1846,7 +1895,9 @@ export function AgendaManager({
       setErroAcao(
         `Não deu para mudar o status de ${a.clients?.full_name ?? "cliente"}. Verifique a conexão e tente de novo.`,
       );
+      return;
     }
+    setVersaoSinal((v) => v + 1);
   }
 
   async function deleteBlock(b: Block) {
@@ -2187,6 +2238,7 @@ export function AgendaManager({
               />
               <div className="flex-1 min-h-0">
                 <AgendaList
+                  pedeSinal={pedeSinal}
                   date={weekDay} appts={appts} blocks={blocks} pros={pros} activePros={activePros}
                   canManageSchedule={canManageSchedule} canCreate={canManageAppointments} myMemberId={myMemberId}
                   onApptClick={a => setDetailAppt(a)}
@@ -2198,6 +2250,7 @@ export function AgendaManager({
             {/* Desktop: grade da semana */}
             <div className="hidden sm:block h-full">
               <WeekView
+                pedeSinal={pedeSinal}
                 date={date} appts={appts} blocks={blocks} pros={pros} activePros={activePros}
                 canManageSchedule={canManageSchedule} canCreate={canManageAppointments} myMemberId={myMemberId}
                 onApptClick={a => setDetailAppt(a)}
@@ -2212,6 +2265,7 @@ export function AgendaManager({
             {/* Mobile: lista cronológica · Desktop: grade por profissional */}
             <div className="sm:hidden h-full">
               <AgendaList
+                pedeSinal={pedeSinal}
                 date={date} appts={appts} blocks={blocks} pros={pros} activePros={activePros}
                 canManageSchedule={canManageSchedule} canCreate={canManageAppointments} myMemberId={myMemberId}
                 onApptClick={a => setDetailAppt(a)}
@@ -2221,6 +2275,7 @@ export function AgendaManager({
             </div>
             <div className="hidden sm:block h-full">
               <DayView
+                pedeSinal={pedeSinal}
                 date={date} appts={appts} blocks={blocks} pros={pros} activePros={activePros}
                 canManageSchedule={canManageSchedule} canCreate={canManageAppointments} myMemberId={myMemberId}
                 onApptClick={a => setDetailAppt(a)}
@@ -2253,6 +2308,9 @@ export function AgendaManager({
             }
             homeVisit={homeVisit}
             canManage={canManageAppointments}
+            podeReceber={podeReceber}
+            versaoSinal={versaoSinal}
+            onSinalMudou={() => load(true)}
             onTravelSaved={({ km, taxa, minutos, aguardando }) => {
               // A taxa entra no total: sem atualizar aqui, a ficha mostraria o
               // valor antigo até recarregar a página.
@@ -2399,6 +2457,7 @@ function FinalizeModal({
   const [payModalOpen, setPayModalOpen] = useState(false);
   // Vales de conquista da cliente (recompensas).
   const [vales, setVales] = useState<ValeConquista[]>([]);
+  const { conta, contaFalhou, recarregarConta } = useConta(supabase, appt.id);
 
   useEffect(() => {
     let vivo = true;
@@ -2433,6 +2492,7 @@ function FinalizeModal({
     discount: number,
     splits?: { method: string; amount: number }[],
     rewardId?: string | null,
+    uso?: { saldo: number; troco: number },
   ) {
     for (const item of extra) {
       for (let i = 0; i < item.qty; i++) {
@@ -2441,7 +2501,7 @@ function FinalizeModal({
     }
     let data: ResultadoCobranca | null;
     try {
-      data = await chargeAppointmentRpc(supabase, appt.id, pay, discount, splits, rewardId);
+      data = await chargeAppointmentRpc(supabase, appt.id, pay, discount, splits, rewardId, uso);
     } catch (e) {
       const msg = (e as { message?: string })?.message ?? "";
       if (msg.includes("already_finalized")) {
@@ -2591,10 +2651,19 @@ function FinalizeModal({
               <span className="font-display text-xl font-bold text-primary">{formatBRL(total)}</span>
             </div>
 
+            {contaFalhou && (
+              <p role="alert" className="text-sm text-red-600 mt-3">
+                Não deu para conferir se ela já pagou sinal. Verifique a internet antes de cobrar.
+              </p>
+            )}
             <div className="flex gap-2 mt-5">
-              <Button onClick={() => setPayModalOpen(true)} disabled={total <= 0} className="flex-1">
-                Continuar
-              </Button>
+              {contaFalhou ? (
+                <Button onClick={recarregarConta} variant="outline" className="flex-1">Tentar de novo</Button>
+              ) : (
+                <Button onClick={() => setPayModalOpen(true)} disabled={total <= 0 || !conta} className="flex-1">
+                  {!conta && <CircleNotch className="h-4 w-4 animate-spin" />} Continuar
+                </Button>
+              )}
               <Button variant="ghost" onClick={onClose}>Cancelar</Button>
             </div>
             <p className="text-[11px] text-muted-foreground mt-3 text-center">
@@ -2616,6 +2685,7 @@ function FinalizeModal({
             allowDiscount={canDiscount}
             maxDiscountPercent={maxDiscountPercent}
             allowSplit
+            conta={conta}
             vales={valesParaCobranca(
               vales,
               total,
