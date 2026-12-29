@@ -160,12 +160,8 @@ function LightboxModal({
   if (typeof document === "undefined") return null;
 
   return createPortal(
-    // Portal para o body de propósito. A página da Galeria tem `af-rise`, que
-    // termina em `transform: translateY(0)` por causa do fill-mode `both` — e
-    // QUALQUER transform diferente de none faz o elemento virar bloco de
-    // contenção para descendentes `fixed`. O lightbox estava sendo medido
-    // contra a div da galeria, não contra a janela: com poucas fotos essa div
-    // é baixa, e a foto "ampliada" saía menor que a miniatura.
+    // Portal para o body de propósito: a página é um contexto de empilhamento
+    // próprio (`isolate`), e de dentro dela a foto ficaria atrás do menu.
     <div
       role="dialog"
       aria-modal="true"
@@ -349,7 +345,7 @@ export function GaleriaManager({
   }
 
   return (
-    <div className="space-y-6 af-rise">
+    <div className="space-y-6 zl-fade isolate">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold">Galeria</h1>

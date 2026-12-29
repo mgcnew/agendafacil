@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useState, useMemo, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Button, Card } from "@/components/ui";
@@ -671,7 +672,7 @@ export function TodayAgenda({
       </AnimatePresence>
 
       {/* ── Lightbox da foto de inspiração ────────────────── */}
-      {lightbox && (
+      {lightbox && createPortal(
         <div
           role="dialog"
           aria-modal="true"
@@ -690,7 +691,8 @@ export function TodayAgenda({
           </button>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={lightbox} alt="Inspiração" className="max-h-full max-w-full object-contain rounded-lg" />
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

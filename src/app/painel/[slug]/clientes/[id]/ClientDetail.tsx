@@ -120,7 +120,7 @@ export function ClientDetail({
   ] as const;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 zl-fade">
       <Link href={`/painel/${slug}/clientes`} className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="h-4 w-4" /> Voltar para clientes
       </Link>

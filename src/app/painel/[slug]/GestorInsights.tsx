@@ -209,7 +209,7 @@ function GestorInsightsCard({
             const Icon = ICON[insight.type];
             const href = hrefFor(slug, insight.type);
             const sk = signalKeyForInsight(insight.type); // categoria dispensável (ou null)
-            // af-rise com atraso escalonado: cards "se montam" em sequência,
+            // zl-fade com atraso escalonado: cards "se montam" em sequência,
             // reforçando a sensação de algo sendo organizado na hora.
             const style = { animationDelay: `${220 + i * 90}ms` };
 
@@ -220,7 +220,7 @@ function GestorInsightsCard({
                 <DismissibleCard key={i} slug={slug} signalKey={sk}>
                 <div
                   style={style}
-                  className={`af-rise flex h-full flex-col gap-2 rounded-[var(--radius)] border p-3 pr-8 transition ${CARD_STYLE[insight.priority]}`}
+                  className={`zl-fade flex h-full flex-col gap-2 rounded-[var(--radius)] border p-3 pr-8 transition ${CARD_STYLE[insight.priority]}`}
                 >
                   <div className="flex items-start gap-3">
                     <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-card ${ICON_ACCENT[insight.priority]}`}>
@@ -292,14 +292,14 @@ function GestorInsightsCard({
                   <Link
                     href={href}
                     style={style}
-                    className={`af-rise group flex h-full items-start gap-3 rounded-[var(--radius)] border p-3 pr-8 transition hover:-translate-y-0.5 hover:shadow-sm ${CARD_STYLE[insight.priority]}`}
+                    className={`zl-fade group flex h-full items-start gap-3 rounded-[var(--radius)] border p-3 pr-8 transition hover:-translate-y-0.5 hover:shadow-sm ${CARD_STYLE[insight.priority]}`}
                   >
                     {content}
                   </Link>
                 ) : (
                   <div
                     style={style}
-                    className={`af-rise flex h-full items-start gap-3 rounded-[var(--radius)] border p-3 pr-8 transition ${CARD_STYLE[insight.priority]}`}
+                    className={`zl-fade flex h-full items-start gap-3 rounded-[var(--radius)] border p-3 pr-8 transition ${CARD_STYLE[insight.priority]}`}
                   >
                     {content}
                   </div>

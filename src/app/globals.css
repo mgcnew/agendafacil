@@ -643,6 +643,13 @@
 }
 .af-rise { animation: af-rise 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
 
+/* Páginas do painel: só esmaecem. Sem transform, que mudaria a posição do que é
+   `fixed` dentro delas, e sem segurar o estado final. */
+@keyframes zl-fade {
+  from { opacity: 0; }
+}
+.zl-fade { animation: zl-fade .2s ease-out backwards; }
+
 /* Troca do painel do explorador: nunca parte do invisível */
 @keyframes zl-swap {
   from { opacity: .6; transform: translateY(6px); }
@@ -678,7 +685,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .af-rise, .af-float, .zl-swap, .zl-push { animation: none; }
+  .af-rise, .zl-fade, .af-float, .zl-swap, .zl-push { animation: none; }
   .reveal { opacity: 1; transform: none; transition: none; }
   * { scroll-behavior: auto !important; }
 }

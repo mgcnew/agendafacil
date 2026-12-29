@@ -1993,7 +1993,7 @@ export function AgendaManager({
   const detailColor = detailAppt ? (detailAppt.color ?? getColor(pros, detailAppt.member_id)) : "#6366f1";
 
   return (
-    <div className="flex flex-col gap-3 sm:h-full af-rise">
+    <div className="flex flex-col gap-3 sm:h-full zl-fade isolate">
       {/* ── Header ─────────────────────────────────────────────────────
           No celular tudo isto empilhava: título, seletor de visão, navegação
           de data, Modo TV, Bloquear e Novo agendamento — seis faixas antes de

@@ -332,7 +332,7 @@ export function RecuperarManager({
     );
 
   return (
-    <div className="space-y-6 af-rise">
+    <div className="space-y-6 zl-fade isolate">
       <header>
         <h1 className="flex items-center gap-2 font-display text-2xl font-bold">
           <ArrowCounterClockwise className="h-6 w-6 text-primary" /> Recuperar clientes

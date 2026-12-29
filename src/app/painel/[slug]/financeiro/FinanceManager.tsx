@@ -455,7 +455,7 @@ export function FinanceManager({
   }
 
   return (
-    <div className="space-y-6 af-rise min-h-full flex flex-col">
+    <div className="space-y-6 zl-fade isolate min-h-full flex flex-col">
       <div>
         <h1 className="font-display text-2xl font-bold">Caixa & Comissões</h1>
         <p className="text-muted-foreground text-sm">Controle financeiro do salão.</p>
@@ -1050,7 +1050,7 @@ export function FinanceManager({
       {/* Toast de sucesso */}
       <AnimatePresence>
         {toast && (
-          <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 rounded-full bg-foreground px-5 py-3 text-sm font-medium text-background shadow-lg whitespace-nowrap">
+          <div className="fixed bottom-6 max-lg:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 rounded-full bg-foreground px-5 py-3 text-sm font-medium text-background shadow-lg whitespace-nowrap">
             <Check className="h-4 w-4 text-emerald-400 shrink-0" /> {toast}
           </div>
         )}

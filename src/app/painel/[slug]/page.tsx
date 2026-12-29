@@ -328,7 +328,7 @@ export default async function DashboardPage({
   const card = "rounded-[var(--radius)] border border-border bg-card";
 
   return (
-    <div className="space-y-5 af-rise">
+    <div className="space-y-5 zl-fade isolate">
       {/* Demo: passado um tempo de uso, oferece o teste e captura o contato */}
       {isDemo && <DemoTrialModal vertical={demoVertical} />}
 

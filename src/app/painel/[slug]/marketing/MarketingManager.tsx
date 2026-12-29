@@ -148,7 +148,7 @@ export function MarketingManager({
   }
 
   return (
-    <div className="space-y-6 af-rise">
+    <div className="space-y-6 zl-fade isolate">
       {/* Cabeçalho + créditos */}
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>

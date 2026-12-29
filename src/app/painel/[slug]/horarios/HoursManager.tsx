@@ -137,7 +137,7 @@ export function HoursManager({
   }
 
   return (
-    <div className="space-y-6 max-w-2xl af-rise">
+    <div className="space-y-6 max-w-2xl zl-fade isolate">
       {!embedded && (
         <div>
           <h1 className="font-display text-2xl font-bold">Horários</h1>

@@ -7,7 +7,7 @@ import { EsqueletoAgenda } from "./EsqueletoAgenda";
  */
 export default function AgendaLoading() {
   return (
-    <div className="space-y-4" aria-busy="true">
+    <div className="space-y-4 zl-fade" aria-busy="true">
       {/* Barra de controles: navegação de data + alternador de visão */}
       <div className="flex animate-pulse items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-2">

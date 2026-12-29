@@ -212,7 +212,7 @@ export function SettingsTabs({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 zl-fade">
       {/* Cabeçalho — no celular, dentro de uma seção ele vira o título dela,
           com o voltar. Repetir "Configurações" ali gastaria a linha mais
           valiosa da tela sem dizer onde a pessoa está. */}

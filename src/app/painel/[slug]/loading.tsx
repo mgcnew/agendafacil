@@ -8,7 +8,8 @@
  */
 export default function PanelLoading() {
   return (
-    <div className="space-y-6 animate-pulse" aria-busy="true" aria-label="Carregando">
+    <div className="zl-fade" aria-busy="true" aria-label="Carregando">
+    <div className="space-y-6 animate-pulse">
       {/* Cabeçalho */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div className="space-y-2">
@@ -44,6 +45,7 @@ export default function PanelLoading() {
           ))}
         </div>
       </div>
+    </div>
     </div>
   );
 }
