@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import { LinkPainel as Link } from "@/components/LinkPainel";
 import { createClient } from "@/lib/supabase/client";
 import { ArrowRight, Sparkle, X } from "@phosphor-icons/react/dist/ssr";
 

@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { AnimatePresence } from "framer-motion";
 import { MotionModal } from "@/components/MotionModal";
-import Link from "next/link";
+import { LinkPainel as Link } from "@/components/LinkPainel";
 import { createClient } from "@/lib/supabase/client";
 import { buscarTodos, caiu } from "@/lib/supabase/consulta";
 import { Button, Card, Input, Label, Select } from "@/components/ui";

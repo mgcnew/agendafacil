@@ -5,7 +5,7 @@ import { EsqueletoAgenda } from "./EsqueletoAgenda";
  * skeleton genérico (stats + lista), então um placeholder em formato de
  * agenda reduz o "salto" de layout ao carregar.
  */
-export default function AgendaLoading() {
+export function EsqueletoPaginaAgenda() {
   return (
     <div className="space-y-4 zl-fade" aria-busy="true">
       {/* Barra de controles: navegação de data + alternador de visão */}

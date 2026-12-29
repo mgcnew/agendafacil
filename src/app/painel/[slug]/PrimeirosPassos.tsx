@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { LinkPainel as Link } from "@/components/LinkPainel";
 import { CheckCircle, Circle, CaretRight, Rocket } from "@phosphor-icons/react/dist/ssr";
 import { DismissOnboardingButton } from "./DismissOnboardingButton";
 

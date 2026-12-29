@@ -3,6 +3,7 @@ import { getMembershipBySlug, getEffectivePermissions } from "@/lib/salon";
 import { createClient } from "@/lib/supabase/server";
 import { buscarTodos, carregar } from "@/lib/supabase/consulta";
 import { AgendaManager } from "./AgendaManager";
+import { buscarBaseSinais, buscarEspera, buscarHorarios, type Abertura } from "./abertura";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,13 @@ export default async function AgendaPage({
   const canViewAllAppointments = perms.has("appointments.view_all");
 
   const supabase = await createClient();
+  // Hoje no Brasil. Quem estiver em outro fuso descarta isto e busca ao abrir.
+  const dia = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+  const ini = new Date(`${dia}T00:00:00-03:00`).toISOString();
+  const fim = new Date(`${dia}T23:59:59.999-03:00`).toISOString();
+  // Saem já, sem segurar o resto. Falhou, a tela busca sozinha.
+  const horariosDeHoje = buscarHorarios(supabase, membership.salon_id, ini, fim).catch(() => null);
+  const esperaDeHoje = buscarEspera(supabase, membership.salon_id, dia).catch(() => null);
   const [{ data: pros }, { data: services }, { data: clients }, { data: discountRows }, { data: proSvcRows }, { data: salonCfg }] = await carregar([
     supabase
       .from("salon_members")
@@ -104,8 +112,16 @@ export default async function AgendaPage({
       photo_url: p.photo_url,
     }));
 
+  const [horarios, espera, sinais] = await Promise.all([
+    horariosDeHoje,
+    esperaDeHoje,
+    buscarBaseSinais(supabase, membership.salon_id, proList.map((p) => p.id), dia, ini, fim).catch(() => null),
+  ]);
+  const abertura: Abertura | null = horarios && espera && sinais ? { dia, ini, horarios, espera, sinais } : null;
+
   return (
     <AgendaManager
+      abertura={abertura}
       salonId={membership.salon_id}
       slug={slug}
       pros={proList}

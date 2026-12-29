@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { LinkPainel as Link } from "@/components/LinkPainel";
 import { LateNudgeButton } from "./LateNudgeButton";
 import { formatBRL } from "@/lib/utils";
 import {

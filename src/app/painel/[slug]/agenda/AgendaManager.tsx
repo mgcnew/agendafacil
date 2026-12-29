@@ -1,10 +1,9 @@
 "use client";
 
-import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, Fragment, type CSSProperties } from "react";
+import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, useSyncExternalStore, Fragment, type CSSProperties } from "react";
 import { useSearchParams, useRouter, usePathname } from "next/navigation";
-import Link from "next/link";
+import { LinkPainel as Link } from "@/components/LinkPainel";
 import { createClient } from "@/lib/supabase/client";
-import { buscarTodos, caiu } from "@/lib/supabase/consulta";
 import { Button, Card, Input, Label, Select } from "@/components/ui";
 import { AnimatePresence } from "framer-motion";
 import { MotionModal } from "@/components/MotionModal";
@@ -35,6 +34,7 @@ import { SwapAppointment } from "./SwapAppointment";
 import {
   acrescentar, bloqueiosDos, diasDaVisao, horariosDos, juntarBloqueios, juntarHorarios, limites, type Visao,
 } from "./janela";
+import { buscarBaseSinais, buscarEspera, buscarHorarios, type Abertura, type BaseSinais } from "./abertura";
 import { DAY_SHORT, MONTH_NAMES, parse, toStr, type Client, type HomeConfig, type Pro, type Service } from "./shared";
 import {
   ArrowsDownUp,
@@ -64,7 +64,7 @@ type View = "dia" | "semana" | "mes";
 type Status = Enums<"appointment_status">;
 
 const NO_SERVICE_COLOR = "#94a3b8"; // cinza neutro para serviço sem cor
-type Appt    = {
+export type Appt    = {
   id: string;
   starts_at: string;
   ends_at: string | null;
@@ -89,8 +89,8 @@ type Appt    = {
 type ApptService = { id: string; name: string; price: number; duration_min: number };
 /** Amostra mínima de atendimentos concluídos naquele horário p/ confiar na média (evita estimativa enganosa). */
 const MIN_REVENUE_SAMPLES = 3;
-type Block = { id: string; member_id: string | null; starts_at: string; ends_at: string; reason: string | null };
-type WaitlistEntry = {
+export type Block = { id: string; member_id: string | null; starts_at: string; ends_at: string; reason: string | null };
+export type WaitlistEntry = {
   id: string;
   client_id: string;
   member_id: string | null;
@@ -1483,15 +1483,90 @@ function MonthView({ date, appts, pros, activePros, onDayClick, onNewAppt, canCr
   );
 }
 
+/** Contas do aviso "De olho na agenda". Roda no navegador: usa a hora de quem vê. */
+function montarSinais(base: BaseSinais): TodaySignals {
+  const list = base.hoje;
+  const now = Date.now();
+  const cancelled = list.filter((a) => a.status === "cancelled").length;
+  const lateClients: LateClient[] = list
+    .filter((a) => (a.status === "pending" || a.status === "confirmed") && new Date(a.starts_at).getTime() < now)
+    .map((a) => ({
+      id: a.id,
+      name: a.clients?.full_name ?? "Cliente",
+      phone: a.clients?.phone ?? null,
+      time: fmtHM(a.starts_at),
+    }));
+
+  // Conta horários livres distintos (mesmo slot pode aparecer p/ + de 1 profissional).
+  const slots = new Set<string>();
+  for (const livres of base.livres) for (const slot of livres) slots.add(slot);
+
+  // Ticket médio por hora, só usado quando há amostra mínima (evita estimativa enganosa).
+  const hourAvg = new Map<number, number>();
+  for (const row of base.receita) {
+    if (row.sample_count >= MIN_REVENUE_SAMPLES) hourAvg.set(row.hour_bucket, Number(row.avg_ticket));
+  }
+
+  // Estimativa: para cada profissional, soma o ticket médio dos horários livres
+  // SEM sobreposição (o RPC de disponibilidade avança de 15 em 15 min, então slots
+  // consecutivos se sobrepõem — sem essa deduplicação a estimativa ficaria inflada).
+  let estimatedRevenue = 0;
+  let hasEstimate = false;
+  for (const livres of base.livres) {
+    const proSlots = livres.slice().sort();
+    let blockedUntil = -Infinity;
+    for (const iso of proSlots) {
+      const t = new Date(iso).getTime();
+      if (t < blockedUntil) continue;
+      blockedUntil = t + 30 * 60000;
+      const avg = hourAvg.get(new Date(iso).getHours());
+      if (avg !== undefined) { estimatedRevenue += avg; hasEstimate = true; }
+    }
+  }
+
+  const homeRequests = base.domicilio.map((a) => ({
+    id: a.id,
+    name: a.clients?.full_name ?? "Cliente",
+    time: fmtHM(a.starts_at),
+    date: a.starts_at,
+  }));
+
+  const homeQuotes = base.orcamentos.map((a) => ({
+    id: a.id,
+    name: a.clients?.full_name ?? "Cliente",
+    phone: a.clients?.phone ?? null,
+    time: fmtHM(a.starts_at),
+    date: a.starts_at,
+  }));
+
+  return {
+    cancelled, lateClients, emptySlots: slots.size,
+    homeRequests, homeQuotes,
+    estimatedRevenue: hasEstimate ? estimatedRevenue : null,
+  };
+}
+
+/** Mantém o valor anterior enquanto o conteúdo for igual. */
+function useEstavel<T>(valor: T): T {
+  const [atual, setAtual] = useState(valor);
+  if (atual === valor || JSON.stringify(atual) === JSON.stringify(valor)) return atual;
+  setAtual(valor);
+  return valor;
+}
+
+const semInscricao = () => () => {};
+
 // ── Main component ─────────────────────────────────────────────
 const SEM_ATUALIZAR = "Não deu para atualizar a agenda. Os horários na tela podem estar desatualizados.";
 
 export function AgendaManager({
-  salonId, slug, pros, services, clients: initialClients, discounts = {},
+  salonId, slug, pros: prosNovos, services: servicosNovos, clients: initialClients, discounts = {}, abertura = null,
   canManageSchedule = false, myMemberId, canDiscount = false, maxDiscountPercent = 0, podeReceber = false, pedeSinal = false,
   canManageAppointments = true, canViewAllAppointments = true, homeVisit, homeConfig,
 }: {
   salonId: string; slug: string; pros: Pro[]; services: Service[]; clients: Client[];
+  /** Horários e avisos de hoje, vindos com a página. Sem isso, a tela busca ao abrir. */
+  abertura?: Abertura | null;
   discounts?: Record<string, number>;
   canManageSchedule?: boolean;
   /** appointments.manage — sem ela, a agenda vira só leitura. */
@@ -1517,11 +1592,35 @@ export function AgendaManager({
   const [view, setView]             = useState<View>("dia");
   const [date, setDate]             = useState(() => toStr(new Date()));
   const [selectedPros, setSelected] = useState<string[]>([]);
-  const [appts, setAppts]           = useState<Appt[]>([]);
-  const [blocks, setBlocks]         = useState<Block[]>([]);
+  // Atualizar a página traz listas iguais em objetos novos; sem isto, tudo que
+  // depende delas seria buscado de novo.
+  const pros = useEstavel(prosNovos);
+  const services = useEstavel(servicosNovos);
+
+  // Cor de cada serviço, para colorir os eventos por serviço.
+  const serviceColor = useMemo(() => {
+    const m: Record<string, string> = {};
+    for (const s of services) if (s.color) m[s.id] = s.color;
+    return m;
+  }, [services]);
+
+  // Cor do evento = cor do 1º serviço do atendimento; sem cor de serviço, a da
+  // profissional. Antes caía no cinza — e como quase nenhum salão colore os
+  // serviços, a grade inteira ficava cinza e nada se distinguia.
+  const apptColor = useCallback((a: Appt): string => {
+    const sid = a.appointment_services?.find((x) => x.service_id && serviceColor[x.service_id])?.service_id;
+    return (sid && serviceColor[sid]) || getColor(pros, a.member_id);
+  }, [serviceColor, pros]);
+
+  // Só serve se for o mesmo dia, no mesmo fuso, de quem está olhando.
+  const [pronta] = useState(() =>
+    abertura && abertura.dia === date && abertura.ini === limites([date]).ini ? abertura : null);
+  const [appts, setAppts]           = useState<Appt[]>(() =>
+    (pronta?.horarios.appts ?? []).map((a) => ({ ...a, color: apptColor(a) })));
+  const [blocks, setBlocks]         = useState<Block[]>(() => pronta?.horarios.blocks ?? []);
   // Dias já buscados. `appts` e `blocks` guardam todos eles, e cada visão mostra
   // o seu pedaço: entre dia, semana e mês nada é apagado para buscar de novo.
-  const [cobertos, setCobertos]     = useState<ReadonlySet<string>>(() => new Set());
+  const [cobertos, setCobertos]     = useState<ReadonlySet<string>>(() => new Set(pronta ? [pronta.dia] : []));
   const [falhou, setFalhou]         = useState(false);
   const [blocking, setBlocking]     = useState(false);
   const [creating, setCreating]     = useState(false);
@@ -1533,7 +1632,7 @@ export function AgendaManager({
   const [finalizing, setFinalizing] = useState<Appt | null>(null);
   const [rescheduling, setRescheduling] = useState<Appt | null>(null);
   const [swapping, setSwapping] = useState<Appt | null>(null);
-  const [waitlist, setWaitlist]     = useState<WaitlistEntry[]>([]);
+  const [waitlist, setWaitlist]     = useState<WaitlistEntry[]>(() => pronta?.espera ?? []);
   const esperaRef = useRef<HTMLDivElement>(null);
   const [removingWaitlistId, setRemovingWaitlistId] = useState<string | null>(null);
   // Falhas de gravação. A tela é otimista em tudo (status, bloqueio, espera):
@@ -1590,21 +1689,6 @@ export function AgendaManager({
     ? weekDayPick
     : weekDays.includes(toStr(new Date())) ? toStr(new Date()) : weekDays[0];
 
-  // Cor de cada serviço, para colorir os eventos por serviço.
-  const serviceColor = useMemo(() => {
-    const m: Record<string, string> = {};
-    for (const s of services) if (s.color) m[s.id] = s.color;
-    return m;
-  }, [services]);
-
-  // Cor do evento = cor do 1º serviço do atendimento; sem cor de serviço, a da
-  // profissional. Antes caía no cinza — e como quase nenhum salão colore os
-  // serviços, a grade inteira ficava cinza e nada se distinguia.
-  const apptColor = useCallback((a: Appt): string => {
-    const sid = a.appointment_services?.find((x) => x.service_id && serviceColor[x.service_id])?.service_id;
-    return (sid && serviceColor[sid]) || getColor(pros, a.member_id);
-  }, [serviceColor, pros]);
-
   // Sou um profissional com coluna na agenda? (posso bloquear meu próprio horário)
   const iAmPro = !!myMemberId && pros.some(p => p.id === myMemberId);
   const canBlock = canManageSchedule || iAmPro;
@@ -1614,30 +1698,8 @@ export function AgendaManager({
 
   const buscar = useCallback(async (quais: string[]) => {
     const { ini, fim } = limites(quais);
-    const [resAppts, resBlocks] = await Promise.all([
-      buscarTodos((de, ate) =>
-        supabase
-          .from("appointments")
-          .select("id, starts_at, ends_at, status, total_price, member_id, client_id, notes, inspiration_gallery_ids, service_mode, travel_km, travel_fee, travel_minutes, home_address, home_quote_at, clients(full_name, phone, alert_summary, photo_url), salon_members(display_name), appointment_services(service_id), appointment_deposits(status, amount)")
-          .eq("salon_id", salonId)
-          .gte("starts_at", ini)
-          .lte("starts_at", fim)
-          .order("starts_at")
-          .order("id")
-          .range(de, ate),
-      ),
-      supabase
-        .from("schedule_blocks")
-        .select("id, member_id, starts_at, ends_at, reason")
-        .eq("salon_id", salonId)
-        .lte("starts_at", fim)
-        .gte("ends_at", ini),
-    ]);
-    if (caiu(resAppts) || caiu(resBlocks)) return null;
-    return {
-      appts: ((resAppts.data as Appt[]) ?? []).map((a) => ({ ...a, color: apptColor(a) })),
-      blocks: (resBlocks.data as Block[]) ?? [],
-    };
+    const r = await buscarHorarios(supabase, salonId, ini, fim);
+    return r && { ...r, appts: r.appts.map((a) => ({ ...a, color: apptColor(a) })) };
   }, [supabase, salonId, apptColor]);
 
   // Só a última busca vale: com atualização ao vivo e troca de dia, a resposta
@@ -1662,7 +1724,9 @@ export function AgendaManager({
     setCobertos((c) => new Set([...c, ...dias]));
   }, [buscar, dias]);
 
-  useEffect(() => { load(); }, [load]);
+  // Já abriu com horários: confere por trás, sem alarde se falhar.
+  const primeira = useRef(!!pronta);
+  useEffect(() => { load(primeira.current); primeira.current = false; }, [load]);
 
   // Com a visão pronta, busca por trás o mês inteiro: dia, semana e mês da
   // mesma data passam a abrir na hora.
@@ -1683,23 +1747,9 @@ export function AgendaManager({
     return () => { vale = false; window.clearTimeout(espera); };
   }, [pronto, mes, buscar]);
 
-  // Lista de espera do dia selecionado — só faz sentido na visão "dia" (a
-  // cliente pede um dia, não um horário exato).
-  // Hoje em diante, não só o dia aberto: quem pediu vaga pra amanhã ficava
-  // invisível hoje, e o bloco inteiro sumia fora da visão "dia" — ou seja, a
-  // pessoa que PEDIU pra ser chamada só existia se o dono estivesse olhando
-  // exatamente a data dela, na visão certa.
   const loadWaitlist = useCallback(async () => {
-    const { data, error } = await supabase
-      .from("appointment_waitlist")
-      .select("id, client_id, member_id, service_ids, preferred_date, notes, clients(full_name, phone)")
-      .eq("salon_id", salonId)
-      .gte("preferred_date", toStr(new Date()))
-      .eq("status", "waiting")
-      .order("preferred_date")
-      .order("created_at");
-    if (error) return;
-    setWaitlist((data as unknown as WaitlistEntry[]) ?? []);
+    const r = await buscarEspera(supabase, salonId, toStr(new Date()));
+    if (r) setWaitlist(r);
   }, [supabase, salonId]);
 
   async function removeWaitlistEntry(id: string) {
@@ -1722,134 +1772,20 @@ export function AgendaManager({
 
   // Sinais de "hoje" — independentes da view/data navegada (banner sempre
   // reflete o dia atual, mesmo se o usuário estiver olhando outro mês).
-  const [todaySignals, setTodaySignals] = useState<TodaySignals | null>(null);
+  const [todaySignals, setTodaySignals] = useState<TodaySignals | null>(() => pronta && montarSinais(pronta.sinais));
   const loadTodaySignals = useCallback(async () => {
-    const todayStr = toStr(new Date());
-    const start = new Date(todayStr + "T00:00:00").toISOString();
-    const end   = new Date(todayStr + "T23:59:59").toISOString();
-    const weekday = parse(todayStr).getDay(); // 0=domingo..6=sábado, mesma convenção do extract(dow) no Postgres
-
-    const ontem = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-
-    const respostas = await Promise.all([
-      // (a ordem casa com a desestruturação logo abaixo)
-      supabase
-        .from("appointments")
-        .select("id, starts_at, status, clients(full_name, phone)")
-        .eq("salon_id", salonId)
-        .gte("starts_at", start)
-        .lte("starts_at", end),
-      // Ticket médio histórico por hora, no mesmo dia da semana (v2 — estimativa de faturamento).
-      // Sem permissão de relatórios, a RPC nega e a estimativa some sozinha (degrada bem).
-      supabase.rpc("agenda_revenue_by_hour" as never, { p_salon: salonId, p_weekday: weekday } as never),
-      // Pedidos de domicílio sem quilometragem — de hoje em diante, não só de
-      // hoje: a cliente está esperando o valor AGORA, mesmo que o horário seja
-      // semana que vem.
-      supabase
-        .from("appointments")
-        .select("id, starts_at, clients(full_name)")
-        .eq("salon_id", salonId)
-        .eq("service_mode", "home")
-        .is("travel_km", null)
-        .eq("status", "pending")
-        .gte("starts_at", start)
-        .order("starts_at")
-        .limit(5),
-      // Orçamentos enviados e sem resposta há mais de um dia. O corte de 24h é o
-      // que separa "ela ainda vai ver" de "ela não vai responder" — abaixo disso
-      // o aviso apareceria em todo domicílio recém-orçado e viraria mobília.
-      supabase
-        .from("appointments")
-        .select("id, starts_at, clients(full_name, phone)")
-        .eq("salon_id", salonId)
-        .eq("service_mode", "home")
-        .eq("status", "pending")
-        .not("home_quote_at", "is", null)
-        .lt("home_quote_at", ontem)
-        .gte("starts_at", start)
-        .order("starts_at")
-        .limit(5),
-      ...pros.map((p) =>
-        supabase.rpc("get_availability", { p_salon: salonId, p_member: p.id, p_date: todayStr, p_duration: 30 }),
-      ),
-    ]);
-    // Aviso calculado sobre resposta que não veio seria chute: fica o anterior.
-    if (respostas.some(caiu)) return;
-    const [{ data: todayAppts }, { data: revenueRows }, { data: homeRows }, { data: quoteRows }, ...availability] = respostas;
-
-    type TodayAppt = {
-      id: string; starts_at: string; status: Status;
-      clients: { full_name: string; phone: string | null } | null;
-    };
-    const list = (todayAppts as TodayAppt[] | null) ?? [];
-    const now = Date.now();
-    const cancelled = list.filter((a) => a.status === "cancelled").length;
-    const lateClients: LateClient[] = list
-      .filter((a) => (a.status === "pending" || a.status === "confirmed") && new Date(a.starts_at).getTime() < now)
-      .map((a) => ({
-        id: a.id,
-        name: a.clients?.full_name ?? "Cliente",
-        phone: a.clients?.phone ?? null,
-        time: fmtHM(a.starts_at),
-      }));
-
-    // Conta horários livres distintos (mesmo slot pode aparecer p/ + de 1 profissional).
-    const slots = new Set<string>();
-    for (const r of availability) for (const slot of (r.data as string[] | null) ?? []) slots.add(slot);
-
-    // Ticket médio por hora, só usado quando há amostra mínima (evita estimativa enganosa).
-    const hourAvg = new Map<number, number>();
-    for (const row of (revenueRows as { hour_bucket: number; avg_ticket: number; sample_count: number }[] | null) ?? []) {
-      if (row.sample_count >= MIN_REVENUE_SAMPLES) hourAvg.set(row.hour_bucket, Number(row.avg_ticket));
-    }
-
-    // Estimativa: para cada profissional, soma o ticket médio dos horários livres
-    // SEM sobreposição (o RPC de disponibilidade avança de 15 em 15 min, então slots
-    // consecutivos se sobrepõem — sem essa deduplicação a estimativa ficaria inflada).
-    let estimatedRevenue = 0;
-    let hasEstimate = false;
-    for (const r of availability) {
-      const proSlots = ((r.data as string[] | null) ?? []).slice().sort();
-      let blockedUntil = -Infinity;
-      for (const iso of proSlots) {
-        const t = new Date(iso).getTime();
-        if (t < blockedUntil) continue;
-        blockedUntil = t + 30 * 60000;
-        const avg = hourAvg.get(new Date(iso).getHours());
-        if (avg !== undefined) { estimatedRevenue += avg; hasEstimate = true; }
-      }
-    }
-
-    type HomeRow = { id: string; starts_at: string; clients: { full_name: string } | null };
-    const homeRequests = ((homeRows as HomeRow[] | null) ?? []).map((a) => ({
-      id: a.id,
-      name: a.clients?.full_name ?? "Cliente",
-      time: fmtHM(a.starts_at),
-      date: a.starts_at,
-    }));
-
-    type QuoteRow = {
-      id: string; starts_at: string;
-      clients: { full_name: string; phone: string | null } | null;
-    };
-    const homeQuotes = ((quoteRows as QuoteRow[] | null) ?? []).map((a) => ({
-      id: a.id,
-      name: a.clients?.full_name ?? "Cliente",
-      phone: a.clients?.phone ?? null,
-      time: fmtHM(a.starts_at),
-      date: a.starts_at,
-    }));
-
-    setTodaySignals({
-      cancelled, lateClients, emptySlots: slots.size,
-      homeRequests, homeQuotes,
-      estimatedRevenue: hasEstimate ? estimatedRevenue : null,
-    });
+    const hoje = toStr(new Date());
+    const { ini, fim } = limites([hoje]);
+    const base = await buscarBaseSinais(supabase, salonId, pros.map((p) => p.id), hoje, ini, fim);
+    // Não veio: fica o aviso anterior.
+    if (base) setTodaySignals(montarSinais(base));
   }, [supabase, salonId, pros]);
 
   // Na abertura, aviso, espera e agenda entram juntos: chegando depois, o aviso
   // empurrava a agenda bem na hora do toque. Se ele demorar, a agenda não espera.
-  const [abriu, setAbriu] = useState(false);
+  const [abriu, setAbriu] = useState(!!pronta);
+  // No HTML do servidor a hora sairia no fuso dele: a grade só entra no navegador.
+  const noNavegador = useSyncExternalStore(semInscricao, () => true, () => false);
   const extrasRef = useRef<Promise<unknown> | null>(null);
   useEffect(() => {
     extrasRef.current = Promise.allSettled([loadTodaySignals(), loadWaitlist()]);
@@ -2139,7 +2075,7 @@ export function AgendaManager({
         </p>
       )}
 
-      {!abriu ? <EsqueletoAgenda /> : (<>
+      {!abriu || !noNavegador ? <EsqueletoAgenda /> : (<>
       {/* ── Sinais de hoje (cancelamento, atraso, vazios) ─── */}
       <AgendaSignalsBanner
         signals={todaySignals}

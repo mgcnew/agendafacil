@@ -1,9 +1,13 @@
 "use client";
 
-import { Fragment, useState, useEffect } from "react";
+import { Fragment, useCallback, useState, useEffect, useTransition } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
+import { IrPara, LinkPainel, PAGINA_INTEIRA } from "@/components/LinkPainel";
+import { EsqueletoPainel } from "./EsqueletoPainel";
+import { EsqueletoPaginaAgenda } from "./agenda/EsqueletoPagina";
+import { AVISO_GRAVOU } from "@/lib/supabase/gravou";
 import { createClient } from "@/lib/supabase/client";
 import { clearStoredRefreshToken } from "@/lib/auth/persistentSession";
 import { cn } from "@/lib/utils";
@@ -65,6 +69,9 @@ const ICONS = {
   Images,
   Recover: ArrowCounterClockwise,
 } as const;
+
+/** Troca mais rápida que isto não mostra esqueleto: ele só piscaria. */
+const DEMOROU_MS = 400;
 
 export type NavItem = {
   href: string;
@@ -197,9 +204,9 @@ function AgendarButton({ href, onOpen }: { href?: string; onOpen?: () => void })
   const classe = "flex flex-col items-center justify-center gap-1";
 
   return href ? (
-    <Link href={href} aria-label="Novo agendamento" className={classe}>
+    <LinkPainel href={href} aria-label="Novo agendamento" className={classe}>
       {conteudo}
-    </Link>
+    </LinkPainel>
   ) : (
     <button type="button" onClick={onOpen} aria-label="Novo agendamento" className={classe}>
       {conteudo}
@@ -230,6 +237,24 @@ export function PanelShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  // Troca de página: a atual fica até a próxima chegar, com o menu já marcado no
+  // destino. Só se demorar o esqueleto entra.
+  const [indo, comecar] = useTransition();
+  const [destino, setDestino] = useState("");
+  const [demorou, setDemorou] = useState(false);
+  const ir = useCallback((href: string) => {
+    setDestino(href);
+    setDemorou(false);
+    comecar(() => router.push(href));
+  }, [router]);
+  useEffect(() => {
+    if (!indo) return;
+    const t = window.setTimeout(() => setDemorou(true), DEMOROU_MS);
+    return () => window.clearTimeout(t);
+  }, [indo, destino]);
+  const emDestino = indo ? destino.split("?")[0] : pathname;
+  // Trocar só a aba da mesma página não esconde o que já está na tela.
+  const esqueleto = indo && demorou && emDestino !== pathname;
   const [open, setOpen] = useState(false);
   const [novoAgendamento, setNovoAgendamento] = useState(false);
   // Fica montado depois da primeira abertura: preserva a animação de saída e
@@ -238,6 +263,18 @@ export function PanelShell({
   const base = `/painel/${salon.slug}`;
   const naAgenda = pathname === `${base}/agenda`;
   const fullBleed = naAgenda;
+
+  // Gravou algo: as outras páginas guardadas (visitadas ou buscadas antes do
+  // clique) podem estar velhas. Espera assentar e renova tudo de uma vez.
+  useEffect(() => {
+    let espera: number | undefined;
+    const aoGravar = () => {
+      window.clearTimeout(espera);
+      espera = window.setTimeout(() => router.refresh(), 600);
+    };
+    window.addEventListener(AVISO_GRAVOU, aoGravar);
+    return () => { window.clearTimeout(espera); window.removeEventListener(AVISO_GRAVOU, aoGravar); };
+  }, [router]);
 
   // A tela "Mais" fecha no Esc e ao trocar de rota (link tocado lá dentro).
   useEffect(() => {
@@ -251,8 +288,8 @@ export function PanelShell({
 
   const isActive = (href: string) =>
     href === ""
-      ? pathname === base
-      : pathname === base + href || pathname.startsWith(base + href + "/");
+      ? emDestino === base
+      : emDestino === base + href || emDestino.startsWith(base + href + "/");
 
   // 3 atalhos fixos na barra inferior mobile
   const primaryItems: NavItem[] = [];
@@ -265,6 +302,25 @@ export function PanelShell({
     if (primaryItems.length >= 3) break;
     if (!usedHrefs.has(it.href)) { primaryItems.push(it); usedHrefs.add(it.href); }
   }
+
+  // Celular não tem mouse para adivinhar a próxima página: as abas de baixo são
+  // buscadas depois que a tela abriu ou voltou a aparecer.
+  const abas = primaryItems.map((i) => base + i.href).join(" ");
+  useEffect(() => {
+    if (window.matchMedia("(min-width: 1024px)").matches) return;
+    let t: number | undefined;
+    const buscar = () => {
+      window.clearTimeout(t);
+      t = window.setTimeout(() => {
+        if (document.visibilityState !== "visible") return;
+        for (const h of abas.split(" ")) if (h !== window.location.pathname) router.prefetch(h, PAGINA_INTEIRA);
+      }, 1500);
+    };
+    buscar();
+    // Voltou ao app: o SessionKeepAlive renova a página e descarta o que estava guardado.
+    document.addEventListener("visibilitychange", buscar);
+    return () => { window.clearTimeout(t); document.removeEventListener("visibilitychange", buscar); };
+  }, [abas, router]);
 
   // Configurações vai pro rodapé fixo do sheet "Mais" (junto de Compartilhar/Sair).
   const settingsItem = allItems.find((it) => it.href === "/configuracoes");
@@ -320,7 +376,7 @@ export function PanelShell({
     const active = isActive(it.href);
     const Icon = ICONS[it.icon];
     return (
-      <Link
+      <LinkPainel
         href={href}
         aria-current={active ? "page" : undefined}
         className={cn(
@@ -334,7 +390,7 @@ export function PanelShell({
         />
         <span className={itemLabel}>{it.label}</span>
         <span className="xl:hidden"><Tip label={it.label} /></span>
-      </Link>
+      </LinkPainel>
     );
   }
 
@@ -356,11 +412,12 @@ export function PanelShell({
   );
 
   return (
+    <IrPara.Provider value={ir}>
     <div className="flex h-dvh overflow-hidden">
       {/* ── Sidebar desktop — ícones no lg, ícone + rótulo no xl ───────── */}
       <aside className="hidden lg:flex w-16 xl:w-60 shrink-0 flex-col items-center xl:items-stretch border-r border-border bg-card py-4 xl:px-3 gap-4 overflow-visible">
         {/* Marca + salão — nunca comprime (shrink-0) */}
-        <Link
+        <LinkPainel
           href={base}
           className="group relative flex shrink-0 items-center xl:gap-3 rounded-[0.7rem] xl:px-1.5 xl:py-1 mb-2 hover:bg-muted transition-colors"
         >
@@ -373,7 +430,7 @@ export function PanelShell({
             <span className="block truncate text-xs text-muted-foreground">{ROLE_LABEL[role] ?? role}</span>
           </span>
           <span className="xl:hidden"><Tip label={salon.name} /></span>
-        </Link>
+        </LinkPainel>
 
         {/* Itens de navegação — rolagem interna invisível quando não cabem.
             box-content + pr/-mr estende a área de recorte só à direita (sem
@@ -427,13 +484,13 @@ export function PanelShell({
             conteúdo desliza por trás dela, e aqui nada passa. Vidro sem nada
             atrás é só efeito. */}
         <header className="lg:hidden shrink-0 relative z-20 flex items-center justify-between border-b border-border/60 bg-card px-4 h-14 rounded-b-2xl shadow-[0_6px_24px_-10px_rgba(0,0,0,0.28)]">
-          <Link href={base} className="flex items-center gap-2.5 font-display font-bold min-w-0">
+          <LinkPainel href={base} className="flex items-center gap-2.5 font-display font-bold min-w-0">
             <span className="block h-8 w-8 shrink-0 overflow-hidden rounded-[var(--radius)] bg-white ring-1 ring-border">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/icon-192.png" alt="Zulan" className="h-full w-full object-cover" />
             </span>
             <span className="truncate">{salon.name}</span>
-          </Link>
+          </LinkPainel>
           <div className="flex items-center gap-1 -mr-1 shrink-0">
             <ThemeToggle />
             <MeuAvatar salonId={salon.id} memberId={me.id} nome={me.nome} fotoUrl={me.fotoUrl} size="sm" />
@@ -456,7 +513,9 @@ export function PanelShell({
                 : "flex-1 px-4 py-4 sm:px-6 sm:py-6 lg:px-8 xl:px-10 2xl:px-12",
             )}
           >
-            {children}
+            {/* A página atual só se esconde: se a troca falhar, ela volta como estava. */}
+            <div className={esqueleto ? "hidden" : "contents"}>{children}</div>
+            {esqueleto && (emDestino === `${base}/agenda` ? <EsqueletoPaginaAgenda /> : <EsqueletoPainel />)}
           </div>
         </main>
 
@@ -474,7 +533,7 @@ export function PanelShell({
               const Icon = ICONS[it.icon];
               const label = it.href === "" ? "Início" : it.label;
               const link = (
-                <Link
+                <LinkPainel
                   key={it.href}
                   href={base + it.href}
                   aria-current={active ? "page" : undefined}
@@ -498,7 +557,7 @@ export function PanelShell({
                   >
                     {label}
                   </span>
-                </Link>
+                </LinkPainel>
               );
 
               if (!inserirAgendar) return link;
@@ -587,7 +646,7 @@ export function PanelShell({
                     const Icon = ICONS[it.icon];
                     return (
                       <li key={it.href}>
-                        <Link
+                        <LinkPainel
                           href={base + it.href}
                           onClick={() => setOpen(false)}
                           aria-current={active ? "page" : undefined}
@@ -604,7 +663,7 @@ export function PanelShell({
                             {it.label}
                           </span>
                           <CaretRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-                        </Link>
+                        </LinkPainel>
                       </li>
                     );
                   })}
@@ -616,7 +675,7 @@ export function PanelShell({
             <ul className="overflow-hidden rounded-[var(--radius)] bg-card border border-border divide-y divide-border">
               {settingsItem && (
                 <li>
-                  <Link
+                  <LinkPainel
                     href={base + settingsItem.href}
                     onClick={() => setOpen(false)}
                     aria-current={isActive(settingsItem.href) ? "page" : undefined}
@@ -628,7 +687,7 @@ export function PanelShell({
                     <Gear className="h-5 w-5 shrink-0 text-foreground/70" />
                     <span className="flex-1 text-[0.95rem] font-medium">{settingsItem.label}</span>
                     <CaretRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-                  </Link>
+                  </LinkPainel>
                 </li>
               )}
               {isPlatformAdmin && (
@@ -672,5 +731,6 @@ export function PanelShell({
         />
       )}
     </div>
+    </IrPara.Provider>
   );
 }

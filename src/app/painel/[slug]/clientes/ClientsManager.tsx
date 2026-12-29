@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import { LinkPainel } from "@/components/LinkPainel";
 import { createClient } from "@/lib/supabase/client";
 import { Button, Card, Input, Label } from "@/components/ui";
 import { waLink, formatDate, cn } from "@/lib/utils";
@@ -298,7 +298,7 @@ export function ClientsManager({
             const telefone = formatBrPhone(c.phone);
             return (
             <div key={c.id} className="flex items-center gap-1 rounded-[var(--radius)] border border-border bg-card pr-2 hover:border-foreground/20 transition">
-              <Link href={`/painel/${slug}/clientes/${c.id}`} className={cn("flex items-center gap-4 p-4 flex-1 min-w-0 sm:items-center", COLUNAS)}>
+              <LinkPainel href={`/painel/${slug}/clientes/${c.id}`} className={cn("flex items-center gap-4 p-4 flex-1 min-w-0 sm:items-center", COLUNAS)}>
                 <div className="flex items-center gap-4 min-w-0 flex-1">
                   {/* Foto da ficha quando existe — a lista desenhava só a
                       inicial e a foto enviada nunca aparecia aqui. */}
@@ -349,7 +349,7 @@ export function ClientsManager({
                   {visitaTexto(days)}
                 </span>
                 <CaretRight aria-hidden className="h-4 w-4 text-muted-foreground shrink-0 sm:hidden" />
-              </Link>
+              </LinkPainel>
               {/* Largura fixa nas ações: sem telefone o botão de remover não
                   pode andar, senão a coluna fica torta. */}
               <div className={cn("flex shrink-0 items-center justify-end gap-1", canManage ? "w-[4.75rem]" : "w-9")}>

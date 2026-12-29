@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { LinkPainel as Link } from "@/components/LinkPainel";
 import { Card, Input, Label } from "@/components/ui";
 import { House, Info } from "@phosphor-icons/react/dist/ssr";
 import { formatBRL } from "@/lib/utils";

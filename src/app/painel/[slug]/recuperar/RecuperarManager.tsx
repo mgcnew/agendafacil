@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { LinkPainel as Link } from "@/components/LinkPainel";
 import { Button } from "@/components/ui";
 import { tablistKeys } from "@/lib/tablistKeys";
 import { createClient } from "@/lib/supabase/client";

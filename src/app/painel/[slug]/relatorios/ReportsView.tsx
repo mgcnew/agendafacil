@@ -29,7 +29,7 @@ import {
   Users,
   Wallet,
 } from "@phosphor-icons/react/dist/ssr";
-import Link from "next/link";
+import { LinkPainel as Link } from "@/components/LinkPainel";
 import { exportReportCsv, exportReportPdf } from "./export";
 import { Narrator, narratorPct as pct } from "@/components/Narrator";
 import { SITE_URL } from "@/lib/siteUrl";

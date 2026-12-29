@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { LinkPainel as Link } from "@/components/LinkPainel";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   UserCheck,

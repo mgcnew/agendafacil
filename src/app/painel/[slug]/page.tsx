@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import Link from "next/link";
+import { LinkPainel as Link } from "@/components/LinkPainel";
+import { VerSemBaixa } from "./VerSemBaixa";
 import { getMembershipBySlug, getEffectivePermissions } from "@/lib/salon";
 import { getAccessStatus } from "@/lib/subscription";
 import { planAllowsHref } from "@/lib/plans";
@@ -402,7 +403,11 @@ export default async function DashboardPage({
                       <p className="text-sm font-medium leading-snug">{t.text}</p>
                       {t.hint && <p className="text-xs text-muted-foreground truncate">{t.hint}</p>}
                     </div>
-                    {t.external ? (
+                    {t.key === "baixa" ? (
+                      <VerSemBaixa className={cls}>
+                        {t.cta}<span className="sr-only"> — {t.text}</span>
+                      </VerSemBaixa>
+                    ) : t.external ? (
                       <a href={t.href} target="_blank" rel="noopener noreferrer" className={cls}>
                         {t.cta}<span className="sr-only"> — {t.text}</span>
                       </a>

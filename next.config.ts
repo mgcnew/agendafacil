@@ -36,7 +36,9 @@ const nextConfig: NextConfig = {
       // instantâneo (sem refetch) por até 30s. Mutações chamam router.refresh()
       // para revalidar, então o risco de dado velho é curto e controlado.
       dynamic: 30,
-      static: 300,
+      // Vale também para a página buscada antes do clique (LinkPainel): curto,
+      // para ela nunca abrir com dado de minutos atrás. 30 é o mínimo do Next.
+      static: 30,
     },
     // Upload de logo via server action — padrão é 1 MB; permite imagens maiores.
     serverActions: {

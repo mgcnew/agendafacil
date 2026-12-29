@@ -1,12 +1,9 @@
 /**
- * Fallback de Suspense exibido instantaneamente ao navegar entre páginas do
- * painel, enquanto o Server Component busca os dados no Supabase. Sem isto, o
- * usuário ficava preso na página anterior (sem feedback) até as queries
- * terminarem — o que dava a sensação de "delay" a cada clique.
- *
- * A sidebar/layout permanece montada; só esta área de conteúdo troca.
+ * Entra no lugar da página quando a próxima demora (PanelShell). De propósito não
+ * é um `loading.tsx`: aquele aparece em todo clique, e o React segura qualquer
+ * esqueleto por ~0,3 s, mesmo com os dados prontos em 0,1 s.
  */
-export default function PanelLoading() {
+export function EsqueletoPainel() {
   return (
     <div className="zl-fade" aria-busy="true" aria-label="Carregando">
     <div className="space-y-6 animate-pulse">

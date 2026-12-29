@@ -1,13 +1,14 @@
 "use client";
 
-import { Fragment, useState, useMemo, useEffect } from "react";
+import { Fragment, useState, useMemo, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Button, Card } from "@/components/ui";
 import { AnimatePresence } from "framer-motion";
 import { MotionModal } from "@/components/MotionModal";
-import Link from "next/link";
+import { LinkPainel as Link } from "@/components/LinkPainel";
+import { ABRIR_SEM_BAIXA } from "./VerSemBaixa";
 import { formatBRL, formatDuration } from "@/lib/utils";
 import { cn } from "@/lib/utils";
 import { chargeAppointment, receitaNaoEntrouNoCaixa, type ResultadoCobranca } from "@/lib/checkout";
@@ -513,6 +514,7 @@ export function TodayAgenda({
   const [lightbox, setLightbox] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const listaRef = useRef<HTMLOListElement>(null);
 
   // Sync when server re-renders with fresh data (e.g. navigation back to dashboard)
   useEffect(() => { setItems(initialItems); }, [initialItems]);
@@ -544,6 +546,22 @@ export function TodayAgenda({
     );
     return { timeline, nowIndex, overdueIds };
   }, [items]);
+
+  // "Ver" do aviso "sem baixa": abre o mais antigo e leva a tela até ele.
+  useEffect(() => {
+    const abrir = () => {
+      const id = timeline.find((a) => overdueIds.has(a.id))?.id;
+      if (id) setOpen((prev) => new Set(prev).add(id));
+      const alvo = id ? listaRef.current?.querySelector<HTMLElement>(`[data-agendamento="${id}"]`) : listaRef.current;
+      // Espera o card abrir, para centralizar já no tamanho final.
+      window.setTimeout(() => {
+        alvo?.scrollIntoView({ behavior: "smooth", block: "center" });
+        alvo?.querySelector("button")?.focus({ preventScroll: true });
+      }, 60);
+    };
+    window.addEventListener(ABRIR_SEM_BAIXA, abrir);
+    return () => window.removeEventListener(ABRIR_SEM_BAIXA, abrir);
+  }, [timeline, overdueIds]);
 
   const toggle = (id: string) =>
     setOpen(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
@@ -621,7 +639,7 @@ export function TodayAgenda({
         </div>
       )}
 
-      <ol className="space-y-2">
+      <ol ref={listaRef} className="space-y-2">
         {timeline.map((a, i) => (
           <Fragment key={a.id}>
             {i === nowIndex && i > 0 && (
@@ -631,7 +649,7 @@ export function TodayAgenda({
                 <span className="h-px flex-1 bg-primary/40" />
               </li>
             )}
-            <li>
+            <li data-agendamento={a.id}>
               <ItemCard
                 item={a}
                 expanded={open.has(a.id)}

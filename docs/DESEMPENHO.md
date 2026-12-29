@@ -99,3 +99,23 @@ Feitos em 24/12/2026 (só no ambiente de teste): itens 2, 3 e 4, mais "reduzir m
 - Arquivos grandes: `BookingApp` (3.000 linhas), `FinanceManager` (2.800), `AgendaManager` (2.650). Refatorar aos
   poucos, ao mexer neles; não é o que deixa lento.
 - Índice repetido em `notifications`; cache do `sw.js` cresce a cada versão; ficha do cliente roda dois relatórios do salão.
+
+## E. Troca de páginas — publicado em 29/12/2026
+
+Do clique ao conteúdo, no site no ar, salão fictício com 600 clientes e 4.000 agendamentos (celular: processador 4x mais lento).
+
+| | Antes | Depois |
+|---|---|---|
+| Computador, maioria das páginas | 320–360 ms | 30–110 ms (duas em 250–310) |
+| Computador, agenda | 611 ms ou mais | 199 ms |
+| Celular, agenda | 931 ms | 277 ms |
+| Celular, clientes | 535 ms | 312 ms |
+
+- `LinkPainel` busca a página ao parar o mouse ou encostar o dedo; no celular as abas de baixo são buscadas 1,5 s depois de
+  abrir ou voltar ao app. Links novos do painel devem usar ele, não o `Link` do Next.
+- Não criar `loading.tsx` no painel: o React segura qualquer esqueleto por ~0,3 s. O `PanelShell` mantém a página atual e
+  só mostra esqueleto depois de 400 ms.
+- Página buscada vale 30 s (`staleTimes`). Gravação feita no navegador renova tudo (`src/lib/supabase/gravou.ts`): função
+  nova do banco que grava precisa ter nome que comece com um dos verbos da lista `GRAVA`.
+- Horários, espera e avisos de hoje vão junto com a página da agenda (`agenda/abertura.ts`).
+- `zulan-app:antes-desempenho` é a imagem anterior.
