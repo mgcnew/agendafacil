@@ -556,7 +556,7 @@ function AccessPanel({
       {/* Barra fixa: só existe quando há o que salvar, e diz exatamente o que
           será gravado — inclusive de cargos que não estão na tela. */}
       {(totalPendente > 0 || saving || saved || error) && (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 p-3 backdrop-blur-md lg:left-[var(--sidebar-w,0px)]">
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 p-3 backdrop-blur-md max-lg:bottom-[calc(4rem+env(safe-area-inset-bottom))] max-lg:pb-5 lg:left-[var(--sidebar-w,0px)]">
           <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3 px-2">
             <p className="text-sm">
               {error ? (

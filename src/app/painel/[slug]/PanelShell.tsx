@@ -411,9 +411,12 @@ export function PanelShell({
     </nav>
   );
 
+  // No celular a moldura fica presa às bordas da tela, como o menu de baixo: em
+  // alguns Androids o `dvh` do app instalado conta as barras do sistema, a página
+  // ficava mais alta que a tela e o fim da rolagem parava atrás do menu.
   return (
     <IrPara.Provider value={ir}>
-    <div className="flex h-dvh overflow-hidden">
+    <div className="flex overflow-hidden max-lg:fixed max-lg:inset-0 lg:h-dvh">
       {/* ── Sidebar desktop — ícones no lg, ícone + rótulo no xl ───────── */}
       <aside className="hidden lg:flex w-16 xl:w-60 shrink-0 flex-col items-center xl:items-stretch border-r border-border bg-card py-4 xl:px-3 gap-4 overflow-visible">
         {/* Marca + salão — nunca comprime (shrink-0) */}
@@ -499,8 +502,10 @@ export function PanelShell({
 
         {/* overscroll-contain: o scroll desta área não encadeia no documento
             quando chega ao fim. Sem isso, terminar de rolar a página puxava
-            junto o que estivesse rolável atrás. */}
-        <main className="flex-1 overflow-y-auto overscroll-contain flex flex-col max-lg:pb-[calc(4rem+env(safe-area-inset-bottom))]">
+            junto o que estivesse rolável atrás.
+            No celular a área termina onde o menu começa (margem de 4rem), e o
+            respiro de 1.5rem é do botão "Agendar", que sobe por cima dele. */}
+        <main className="flex-1 overflow-y-auto overscroll-contain flex flex-col max-lg:mb-[calc(4rem+env(safe-area-inset-bottom))] max-lg:pb-6">
           <AnnouncementBanner announcements={announcements} />
           <div
             className={cn(
