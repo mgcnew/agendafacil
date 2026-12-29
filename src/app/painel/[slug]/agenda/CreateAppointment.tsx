@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Button, Card, Input, Label, Select } from "@/components/ui";
 import { MotionModal } from "@/components/MotionModal";
@@ -13,9 +13,20 @@ import { HomeModePicker } from "./HomeModePicker";
 import { ProAvatar } from "./ProAvatar";
 import { ENDERECO_VAZIO, type Endereco } from "@/app/[slug]/HomeAddressForm";
 import { maskBrPhone, toStoredPhone } from "@/lib/whatsapp/phone";
-import { CircleNotch, X } from "@phosphor-icons/react/dist/ssr";
+import { useVoltarDoAparelho } from "@/lib/useVoltarDoAparelho";
+import { CaretLeft, CaretRight, CircleNotch, X } from "@phosphor-icons/react/dist/ssr";
 import type { Client, HomeConfig, Pro, Service } from "./shared";
 import type { WaitlistPrefill } from "./WaitlistModal";
+
+/** Abaixo do `sm` do Tailwind o formulário vira três etapas; acima, é uma tela só. */
+const CELULAR = "(max-width: 639.98px)";
+const ouvirTela = (avisar: () => void) => {
+  const mq = window.matchMedia(CELULAR);
+  mq.addEventListener("change", avisar);
+  return () => mq.removeEventListener("change", avisar);
+};
+const TELEFONE_INVALIDO = "Confira o telefone: celular com DDD, como (11) 98765-4321.";
+const PASSOS = ["Cliente", "Serviços", "Horário"] as const;
 
 // Cada etapa com número: o formulário tem uma ordem (quem → o quê → com quem →
 // quando), e o número diz isso sem precisar de texto explicando.
@@ -23,7 +34,7 @@ function Etapa({ n, titulo, htmlFor, children }: { n: number; titulo: string; ht
   return (
     <section className="space-y-2">
       <Label htmlFor={htmlFor} className="flex items-center gap-2 text-sm font-semibold">
-        <span aria-hidden className="grid h-5 w-5 place-items-center rounded-full bg-foreground text-[11px] font-bold text-background tabular-nums">{n}</span>
+        <span aria-hidden className="grid h-5 w-5 max-sm:hidden place-items-center rounded-full bg-foreground text-[11px] font-bold text-background tabular-nums">{n}</span>
         {titulo}
       </Label>
       {children}
@@ -74,6 +85,11 @@ export function CreateAppointment({
   const [modo, setModo]                 = useState<"salon" | "home">("salon");
   const [endereco, setEndereco]         = useState<Endereco>(ENDERECO_VAZIO);
 
+  const celular = useSyncExternalStore(ouvirTela, () => window.matchMedia(CELULAR).matches, () => false);
+  // Quem abriu pela ficha da cliente ou pela lista de espera já tem o passo 1.
+  const [passo, setPasso] = useState(existingClient ? 2 : 1);
+  const corpo = useRef<HTMLDivElement>(null);
+
   const clienteEscolhido = clients.find(c => c.id === existingClient) ?? null;
   const servicosDeCasa = services.filter(s => s.allows_home_service);
   const temServicoDeCasa = selected.some(id => servicosDeCasa.some(s => s.id === id));
@@ -89,6 +105,31 @@ export function CreateAppointment({
   const chosen     = services.filter(s => selected.includes(s.id));
   const totalPrice = chosen.reduce((a, s) => a + effOf(s), 0);
   const totalDuration = chosen.reduce((a, s) => a + s.duration_min, 0);
+
+  function irPara(n: number) {
+    setErr(null);
+    setPasso(n);
+    // O botão tocado some com a troca: o foco vai para o passo novo, no topo.
+    requestAnimationFrame(() => {
+      corpo.current?.scrollTo({ top: 0 });
+      corpo.current?.focus({ preventScroll: true });
+    });
+  }
+  function voltar() {
+    if (busy) return;
+    if (passo > 1) irPara(passo - 1);
+    else onClose();
+  }
+  useVoltarDoAparelho(celular, voltar);
+
+  function avancar() {
+    // O telefone é conferido aqui: no fim, o campo já não estaria na tela.
+    if (passo === 1 && !existingClient && clientPhone.trim() !== "" && !toStoredPhone(clientPhone)) {
+      setErr(TELEFONE_INVALIDO);
+      return;
+    }
+    irPara(passo + 1);
+  }
 
   // Último serviço do cliente selecionado
   useEffect(() => {
@@ -150,7 +191,7 @@ export function CreateAppointment({
       if (!clientId) {
         if (!clientName.trim()) { setErr("Informe o nome da cliente."); setBusy(false); return; }
         if (clientPhone.trim() !== "" && !toStoredPhone(clientPhone)) {
-          setErr("Confira o telefone: celular com DDD, como (11) 98765-4321.");
+          setErr(TELEFONE_INVALIDO);
           setBusy(false); return;
         }
         const { data: c, error: ce } = await supabase
@@ -297,7 +338,7 @@ export function CreateAppointment({
         {onWaitlist && "."}
       </p>
     ) : (
-      <TimeSlots dense slots={slots} selected={slot || null} onSelect={setSlot} className="max-h-56 overflow-auto" />
+      <TimeSlots dense slots={slots} selected={slot || null} onSelect={setSlot} className="sm:max-h-56 sm:overflow-auto" />
     )
   );
 
@@ -309,15 +350,81 @@ export function CreateAppointment({
         : !slot ? "Escolha um horário"
           : null;
 
+  // No celular, só o que falta no passo aberto. O endereço entra aqui porque o
+  // erro do banco só viria no fim, dois passos depois do campo.
+  const semEndereco = !(clienteEscolhido?.street && clienteEscolhido?.street_number)
+    && !(endereco.street.trim() && endereco.street_number.trim());
+  const faltaNoPasso =
+    passo === 1 ? (!existingClient && !clientName.trim() ? "Escolha a cliente ou informe o nome" : null)
+      : passo === 2
+        ? emCasa && !clienteEscolhido ? "Domicílio precisa de uma cliente cadastrada"
+          : emCasa && semEndereco ? "Informe a rua e o número"
+            : selected.length === 0 ? "Escolha pelo menos um serviço" : null
+        : faltando;
+  const falta = celular ? faltaNoPasso : faltando;
+  const continua = celular && passo < 3;
+  const nomeCliente = clienteEscolhido?.full_name ?? clientName.trim();
+
+  const ultimoServico = lastSvcs && (
+    <div className="flex items-center justify-between gap-2 rounded-[var(--radius)] border border-border bg-muted/50 px-3 py-2 text-sm">
+      <span className="text-muted-foreground truncate">
+        Último: <span className="text-foreground font-medium">{lastSvcs.map(s => s.name).join(", ")}</span>
+      </span>
+      <button
+        type="button"
+        onClick={() => {
+          const ids = lastSvcs.map(s => s.id).filter(id => servicosVisiveis.some(sv => sv.id === id));
+          setSelected(ids);
+          // Em domicílio ainda pode faltar o endereço, que fica neste passo.
+          if (celular && ids.length > 0 && !emCasa) irPara(3);
+        }}
+        className="shrink-0 text-xs font-semibold hover:underline max-sm:-my-2 max-sm:-mr-3 max-sm:px-3 max-sm:py-3"
+      >
+        Repetir
+      </button>
+    </div>
+  );
+
+  // Muda a lista de serviços: no celular abre o passo deles; na tela única fica
+  // junto da profissional.
+  const ondeVaiSer = homeConfig?.enabled && (
+    <HomeModePicker
+      config={homeConfig}
+      modo={modo}
+      onModo={trocarModo}
+      cliente={clienteEscolhido}
+      endereco={endereco}
+      onEndereco={setEndereco}
+      temServicoDeCasa={temServicoDeCasa || (celular && selected.length === 0)}
+    />
+  );
+
   const duracao = totalDuration >= 60
     ? `${Math.floor(totalDuration / 60)}h${totalDuration % 60 ? String(totalDuration % 60).padStart(2, "0") : ""}`
     : `${totalDuration} min`;
 
   return (
     <MotionModal onClose={onClose} lado="largo">
-      <Card className="w-full sm:max-w-4xl mx-auto max-h-[92dvh] flex flex-col overflow-hidden p-0 rounded-b-none sm:rounded-[var(--radius)] lg:h-full lg:max-h-none lg:max-w-none lg:rounded-none lg:border-0 lg:shadow-none">
+      <Card className="w-full sm:max-w-4xl mx-auto max-h-[92dvh] max-sm:h-[92dvh] flex flex-col overflow-hidden p-0 rounded-b-none sm:rounded-[var(--radius)] lg:h-full lg:max-h-none lg:max-w-none lg:rounded-none lg:border-0 lg:shadow-none">
         <div className="flex shrink-0 items-center justify-between border-b border-border px-5 py-4 sm:px-6">
-          <h3 className="font-display text-lg font-bold">Novo agendamento</h3>
+          <div className="flex min-w-0 items-center gap-1">
+            {celular && passo > 1 && (
+              <button
+                type="button" onClick={voltar} aria-label="Voltar para a etapa anterior"
+                className="-ml-3 grid h-10 w-10 shrink-0 place-items-center rounded-full transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+              >
+                <CaretLeft aria-hidden weight="bold" className="h-5 w-5" />
+              </button>
+            )}
+            <div className="min-w-0">
+              <h3 className="font-display text-lg font-bold">Novo agendamento</h3>
+              {celular && (
+                <p aria-live="polite" className="truncate text-xs text-muted-foreground">
+                  Etapa {passo} de 3 · {PASSOS[passo - 1]}{passo > 1 && nomeCliente ? ` · ${nomeCliente}` : ""}
+                </p>
+              )}
+            </div>
+          </div>
           <button
             type="button" onClick={onClose} aria-label="Fechar"
             className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
@@ -326,16 +433,31 @@ export function CreateAppointment({
           </button>
         </div>
 
+        {celular && (
+          <div aria-hidden className="flex shrink-0 gap-1.5 px-5 pt-3">
+            {PASSOS.map((p, i) => (
+              <span key={p} className={cn("h-1 flex-1 rounded-full transition-colors", i < passo ? "bg-primary" : "bg-border")} />
+            ))}
+          </div>
+        )}
+
         {/* Corpo rolável. Desktop: à esquerda quem e o quê; à direita com quem
-            e quando. Celular: a mesma ordem numa coluna. */}
-        <div className="flex-1 min-h-0 overflow-auto px-5 py-5 sm:px-6">
+            e quando. Celular: a mesma ordem, um passo por vez.
+            Os outros passos ficam escondidos, não desmontados: voltar não
+            perde nada. */}
+        <div ref={corpo} tabIndex={-1} className="flex-1 min-h-0 overflow-auto overscroll-contain px-5 py-5 outline-none sm:px-6">
           <div className="grid gap-6 sm:grid-cols-2 sm:gap-8 lg:grid-cols-1 lg:gap-6">
-            <div className="space-y-6 min-w-0">
+            <div className={cn("space-y-6 min-w-0", celular && passo === 3 && "hidden")}>
+              <div className={cn(celular && passo !== 1 && "hidden")}>
               <Etapa n={1} titulo="Cliente">
                 <ClientCombobox
                   clients={clients}
                   value={existingClient}
-                  onChange={v => { setExisting(v); setSelected([]); }}
+                  onChange={v => {
+                    setExisting(v);
+                    if (v !== existingClient) setSelected([]);
+                    if (celular && v) irPara(2);
+                  }}
                 />
                 {!existingClient && (
                   <div className="grid grid-cols-2 gap-3">
@@ -347,28 +469,22 @@ export function CreateAppointment({
                     <Input id="novo-cli-fone" placeholder="Celular" inputMode="numeric" value={clientPhone} onChange={e => setClientPhone(maskBrPhone(e.target.value))} />
                   </div>
                 )}
-                {lastSvcs && (
-                  <div className="flex items-center justify-between gap-2 rounded-[var(--radius)] border border-border bg-muted/50 px-3 py-2 text-sm">
-                    <span className="text-muted-foreground truncate">
-                      Último: <span className="text-foreground font-medium">{lastSvcs.map(s => s.name).join(", ")}</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setSelected(lastSvcs.map(s => s.id).filter(id => services.some(sv => sv.id === id)))}
-                      className="shrink-0 text-xs font-semibold hover:underline"
-                    >
-                      Repetir
-                    </button>
-                  </div>
-                )}
+                {!celular && ultimoServico}
               </Etapa>
+              </div>
 
-              <Etapa n={2} titulo="Serviços">
-                {blocoServicos}
-              </Etapa>
+              <div className={cn("space-y-4", celular && passo !== 2 && "hidden")}>
+                {celular && ondeVaiSer}
+                {celular && ultimoServico}
+                <Etapa n={2} titulo="Serviços">
+                  {blocoServicos}
+                </Etapa>
+              </div>
             </div>
 
-            <div className="space-y-6 min-w-0">
+            <div className={cn("space-y-6 min-w-0", celular && passo !== 3 && "hidden")}>
+              {/* Uma pessoa só: no celular não há o que escolher. */}
+              <div className={cn(celular && pros.length === 1 && "hidden")}>
               <Etapa n={3} titulo="Profissional" htmlFor="novo-profissional">
                 {/* Foto no rótulo: a cor do avatar é a mesma que identifica a
                     pessoa na grade da agenda. */}
@@ -385,21 +501,9 @@ export function CreateAppointment({
                     </option>
                   ))}
                 </Select>
-                {/* Onde vai ser: muda a lista de serviços, então fica junto. */}
-                {homeConfig?.enabled && (
-                  <div className="pt-1">
-                    <HomeModePicker
-                      config={homeConfig}
-                      modo={modo}
-                      onModo={trocarModo}
-                      cliente={clienteEscolhido}
-                      endereco={endereco}
-                      onEndereco={setEndereco}
-                      temServicoDeCasa={temServicoDeCasa}
-                    />
-                  </div>
-                )}
+                {!celular && ondeVaiSer && <div className="pt-1">{ondeVaiSer}</div>}
               </Etapa>
+              </div>
 
               <Etapa n={4} titulo="Dia e horário">
                 <DateStrip value={date} onChange={setDate} />
@@ -422,17 +526,18 @@ export function CreateAppointment({
               ) : (
                 <p className="text-muted-foreground">Nenhum serviço escolhido ainda.</p>
               )}
-              {faltando && (
-                <p id="novo-falta" className="text-xs text-muted-foreground">{faltando}</p>
+              {falta && (
+                <p id="novo-falta" className="text-xs text-muted-foreground">{falta}</p>
               )}
             </div>
             <Button
-              className="w-full sm:w-auto sm:min-w-52 rounded-full" onClick={create} disabled={busy || !!faltando}
+              className="w-full sm:w-auto sm:min-w-52 rounded-full" onClick={continua ? avancar : create} disabled={busy || !!falta}
               // Sem isto o botão travado ficava mudo para leitor de tela.
-              aria-describedby={faltando ? "novo-falta" : undefined}
+              aria-describedby={falta ? "novo-falta" : undefined}
             >
               {busy && <CircleNotch aria-hidden className="h-4 w-4 animate-spin" />}
-              {busy ? "Criando…" : "Criar agendamento"}
+              {busy ? "Criando…" : continua ? "Continuar" : "Criar agendamento"}
+              {continua && <CaretRight aria-hidden className="h-4 w-4" />}
             </Button>
           </div>
         </div>
