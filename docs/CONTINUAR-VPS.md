@@ -90,7 +90,8 @@ Os segredos da VPS já estão nela, em `/opt/zulan/app/deploy/.env`. Não precis
 Hoje os acessos passam pelo Caddy do outro sistema, por uma ligação temporária.
 - [ ] Decidir: proxy independente (recomendado) ou incluir os domínios no código do outro sistema
 - [ ] Descobrir quem publica as atualizações do outro sistema
-- [ ] Incluir o redirecionamento de `www`: o modo `PROXY_EXTERNO` ainda não trata `DOMINIO_REDIR`
+- [x] Redirecionamento de `www` e liberação para o Google em produção: `./ligar-no-proxy.sh` já trata os dois
+      (testado em 24/12/2026 numa entrada isolada, com os domínios de produção)
 - [ ] Fazer fora do horário do outro sistema e com o ok do dono: o site dele sai do ar por segundos
 
 ### 8. Terminar o ensaio

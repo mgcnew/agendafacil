@@ -48,7 +48,7 @@ if [ -f "$ENV_ARQ" ]; then
   done
   if grep -E '^(ASAAS|SMTP|OPENAI|DEEPSEEK|FIREBASE)[A-Z_]*=[^'"'"']*[$]' "$ENV_ARQ" >/dev/null; then ruim "há um valor com \$ sem aspas simples no .env (a chave do Asaas é assim)"; fi
   if [ "$(valor AMBIENTE)" = teste ] && ! valor ASAAS_BASE_URL | grep -q sandbox; then ruim "AMBIENTE=teste com o Asaas de produção: use o sandbox"; fi
-  if [ "$(valor AMBIENTE)" = producao ] && valor ASAAS_BASE_URL | grep -q sandbox; then ruim "AMBIENTE=producao com o Asaas de sandbox"; fi
+  if [ "$(valor AMBIENTE)" = producao ] && valor ASAAS_BASE_URL | grep -q sandbox; then aviso "AMBIENTE=producao com o Asaas de sandbox: ninguém pode assinar até rodar ./ligar-asaas.sh"; fi
 fi
 
 if [ "$falhas" -gt 0 ]; then morre "$falhas item(ns) para resolver antes de seguir."; fi

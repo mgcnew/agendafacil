@@ -1,0 +1,2 @@
+# Permissões criadas por migrações que a nuvem não tem (ver verificar.sh). 20261225_comissoes_e_ao_vivo.sql:
+funcao commission_totals(uuid,timestamp with time zone,timestamp with time zone,uuid) definer=true dono=postgres anon=false authenticated=true service_role=true

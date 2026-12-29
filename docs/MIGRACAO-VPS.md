@@ -107,7 +107,8 @@ nano .env                                    # RCLONE_DESTINO=r2:zulan-backups
 
 Escolha um horário com o salão fechado e avise antes. Reserve duas horas.
 
-**Na véspera:** baixe o TTL dos registros `@` e `www` para 300 e **anote os valores atuais**
+**Na véspera:** baixe o TTL dos registros `@` e `www` para 300 (em 24/12/2026 era 14400, ou seja,
+4 horas: faça com essa antecedência) e **anote os valores atuais**
 (são o caminho de volta). Crie o registro `A` de `api` para a VPS.
 
 1. **Parar a nuvem.** No SQL Editor do Supabase:
@@ -128,14 +129,18 @@ Escolha um horário com o salão fechado e avise antes. Reserve duas horas.
    ./02-exportar.sh && ./03-restaurar.sh --zerar && ./04-copiar-arquivos.sh
    ./dc build app && ./dc up -d
    ```
-4. **DNS:** `@` e `www` viram registros `A` para a VPS. Não mexa nos registros do Resend.
-5. **`./verificar.sh`** até dar tudo certo. O certificado pode levar alguns minutos.
-6. **Asaas (produção):** `./ligar-asaas.sh /caminho/chave.txt`. Pode ficar para outro dia: ver
+4. **DNS:** `@` e `www` viram registros `A` para a VPS (o `www` hoje é `CNAME`: apague-o antes).
+   Não mexa nos registros do Resend.
+5. **Porta de entrada, só com `PROXY_EXTERNO=1`:** confira com `./ligar-no-proxy.sh --mostrar` e rode
+   `./ligar-no-proxy.sh`. Só depois do DNS: antes disso o certificado seria recusado. Com
+   `AMBIENTE=producao` ele libera o Google e trata o `www`.
+6. **`./verificar.sh`** até dar tudo certo. O certificado pode levar alguns minutos.
+7. **Asaas (produção):** `./ligar-asaas.sh /caminho/chave.txt`. Pode ficar para outro dia: ver
    "Ligar a cobrança de verdade" em [BILLING-ASAAS.md](BILLING-ASAAS.md). Até lá o site segue no sandbox:
    ninguém deve clicar em Assinar.
-7. **Salão:** entrar de novo, **ler o QR do WhatsApp** e reativar as notificações se não chegarem.
-8. **`./05-ligar-jobs.sh`** — só agora. A partir daqui o sistema fala com clientes.
-9. Fazer um agendamento de ponta a ponta com o salão, e rodar `./backup.sh`.
+8. **Salões:** entrar de novo, **ler o QR do WhatsApp** (2 conectados na nuvem em 24/12/2026) e reativar as notificações se não chegarem.
+9. **`./05-ligar-jobs.sh`** — só agora. A partir daqui o sistema fala com clientes.
+10. Fazer um agendamento de ponta a ponta com o salão, e rodar `./backup.sh`.
 
 ### Se der errado
 
@@ -192,7 +197,8 @@ em `lib.sh`, faça backup e rode `./01-preparar.sh && ./dc up -d`. Teste antes n
 ## Coisas que um dump comum perderia (os scripts já tratam)
 
 - **Permissões:** 67 funções são fechadas para visitantes. O banco novo as abriria sozinho; o
-  `sql/antes.sql` impede e o `verificar.sh` compara tudo com a origem.
+  `sql/antes.sql` impede e o `verificar.sh` compara tudo com a origem. Uma migração nova que só existe
+  na VPS e cria função, tabela ou regra precisa da linha dela em `deploy/sql/permissoes-novas.txt`.
 - **Fotos:** 32 registros guardam o endereço completo do Supabase Cloud. São reescritos.
 - **Endereço das Edge Functions:** estava fixo em 4 funções do banco. Agora vem do Vault
   (`supabase/migrations/20261222_functions_base_url.sql`). **Não foi aplicada na nuvem**, e não
