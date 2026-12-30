@@ -16,6 +16,7 @@ import { uploadLogo, removeLogo } from "./actions";
 import { PushNotificationsCard } from "./PushNotificationsCard";
 import { BiometricCard } from "@/components/auth/BiometricCard";
 import { SubscribePanel } from "../assinatura/SubscribePanel";
+import { BaixarDados } from "../assinatura/BaixarDados";
 import { WhatsAppPanel } from "./WhatsAppPanel";
 import { HomeServiceCard, type HomeServiceState } from "./HomeServiceCard";
 import {
@@ -193,20 +194,25 @@ export function SettingsTabs({
       case "atualizacoes":
         return <UpdatesPanel salonId={salon.id} />;
       case "assinatura":
-        return access ? (
-          <SubscribePanel
-            slug={salon.slug}
-            status={access.status}
-            trialEndsAt={access.trial_ends_at}
-            currentPeriodEnd={access.current_period_end}
-            plan={access.plan}
-            pendingPlan={access.pending_plan}
-            hasSubscription={hasSubscription}
-          />
-        ) : (
-          <Card className="p-6 text-sm text-muted-foreground">
-            Não foi possível carregar os dados da assinatura.
-          </Card>
+        return (
+          <div className="space-y-6">
+            {access ? (
+              <SubscribePanel
+                slug={salon.slug}
+                status={access.status}
+                trialEndsAt={access.trial_ends_at}
+                currentPeriodEnd={access.current_period_end}
+                plan={access.plan}
+                pendingPlan={access.pending_plan}
+                hasSubscription={hasSubscription}
+              />
+            ) : (
+              <Card className="p-6 text-sm text-muted-foreground">
+                Não foi possível carregar os dados da assinatura.
+              </Card>
+            )}
+            {canEditSalon && !salon.is_demo && <BaixarDados slug={salon.slug} />}
+          </div>
         );
     }
   }

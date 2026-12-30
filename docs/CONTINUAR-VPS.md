@@ -12,7 +12,7 @@ Este repositório é público: não escreva aqui senha, chave, IP nem dado de cl
 - `zulan.com.br` (principal), `www` (redireciona) e `api` estão na VPS, com `AMBIENTE=producao`. O domínio `teste` deixou de ser atendido.
 - Cópia final às 12h12. Jobs da nuvem **desligados**. A Vercel **não foi pausada** e o domínio segue cadastrado lá: é o caminho de volta.
 - Quem ainda tiver o endereço antigo na memória (até umas 16h do dia 29) grava no banco da nuvem. Conferir lá o que tem `created_at` depois de `2026-12-29 15:12+00`.
-- **Falta:** salões lerem o QR do WhatsApp; só depois `./05-ligar-jobs.sh`. Pausar a Vercel. Cobrança segue no sandbox.
+- **Falta:** salões lerem o QR do WhatsApp; só depois `./05-ligar-jobs.sh`. Pausar a Vercel.
 - Configuração anterior em `/opt/zulan/env.antes-virada`; dados do ensaio em `/opt/zulan/dados/antigo-*`; imagem `zulan-app:teste-final`.
 
 ## Para começar em outro computador
@@ -58,12 +58,14 @@ Os segredos da VPS já estão nela, em `/opt/zulan/app/deploy/.env`. Não precis
 - [ ] Conferir se a produção usa esse mesmo projeto. Se for outro, no dia da virada todos os
       aparelhos precisam ativar as notificações de novo
 
-### 3. Cobrança (Asaas) — auditada no sandbox, pronta para ligar
+### 3. Cobrança (Asaas) — LIGADA em produção em 30/12/2026
 - [x] Auditoria completa em 24/12/2026: `./auditar-cobranca.sh` (salão fictício, apagado no fim). Detalhes
       e o que foi corrigido: [BILLING-ASAAS.md](BILLING-ASAAS.md)
 - [x] `./ligar-asaas.sh` testado com a chave do sandbox: confere a chave, grava, reinicia, cadastra o webhook
       e volta sozinho se algo falhar
-- [ ] No dia: seguir "Ligar a cobrança de verdade" em [BILLING-ASAAS.md](BILLING-ASAAS.md)
+- [x] Chave de produção e webhook em `zulan.com.br`; webhook do sandbox removido
+- [ ] Primeira cobrança real com um salão próprio, e o estorno dela
+- [ ] Avisos e guarda dos dados: ver a tabela em [BILLING-ASAAS.md](BILLING-ASAAS.md)
 - As correções da cobrança estão só nesta branch. **Não ligar a cobrança na Vercel sem elas**
 - A conta de sandbox é dividida com outro projeto: não mexer no webhook dele
 

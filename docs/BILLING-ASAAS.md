@@ -46,6 +46,27 @@ URL** (guard `guardFeature`) quando o plano é Básico. No **trial**, o acesso �
 - Cada cobrança só conta uma vez: o webhook ignora avisos de um período já pago (`decideWebhookUpdate`).
 - O webhook **recusa tudo** se `ASAAS_WEBHOOK_TOKEN` não estiver configurado.
 
+## Avisos, pausa e guarda dos dados
+
+Regras aprovadas pelo dono em 30/12/2026:
+
+| Quando | Regra | Situação |
+|---|---|---|
+| 7, 3 e 1 dia antes do fim do teste | Aviso no painel | pronto (`src/lib/avisosAssinatura.ts`) |
+| 7, 3 e 1 dia antes do fim do teste | Aviso por e-mail | falta |
+| 3 dias antes da mensalidade | Aviso no painel (o Asaas avisa por e-mail e SMS) | pronto |
+| Dias 1 a 3 de atraso | Tudo funciona, com a data da pausa no topo | pronto |
+| Depois do 3º dia | Painel pausado; o dono ainda paga e baixa os dados | pronto |
+| Depois do 3º dia | Página pública para de aceitar agendamento | falta |
+| 30 dias de atraso | Cancela a assinatura no Asaas | falta |
+| 90 dias sem acesso | Exclui os dados, com avisos 30, 7 e 1 dia antes | falta, por último |
+
+Os 90 dias só contam a partir do anúncio da regra, e os Termos e a Privacidade precisam mudar antes da exclusão.
+
+**Baixar meus dados** (`POST /painel/<slug>/dados`, `src/lib/exportacao/`): ZIP com planilhas e fotos. Só o dono,
+com a senha digitada de novo; funciona com o painel pausado. Cada download e cada senha errada ficam em
+`admin_audit_log`; 5 erros bloqueiam por 15 minutos. Tabela nova com dados do salão precisa entrar em `planilhas.ts`.
+
 ## Variáveis de ambiente (`.env.local` e Vercel)
 
 | Variável | O que é |

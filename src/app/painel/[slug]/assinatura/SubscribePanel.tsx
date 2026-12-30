@@ -152,7 +152,8 @@ export function SubscribePanel({
               <>Você continua usando tudo até <strong>{fmtDate(keepsUntil)}</strong>. </>
             )}
             {grace && <>O acesso ao painel também termina agora. </>}
-            Pode voltar quando quiser — seus dados ficam salvos.
+            Guardamos seus dados por pelo menos 90 dias depois que o acesso terminar. Antes de cancelar, você pode{" "}
+            <a href="#meus-dados" className="font-medium text-foreground underline">baixar uma cópia</a>.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onClick={() => setConfirmCancel(false)} disabled={pending}>

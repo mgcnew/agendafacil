@@ -3,7 +3,7 @@ import { getMembershipBySlug, getEffectivePermissions } from "@/lib/salon";
 import { getAccessStatus, hasAsaasSubscription } from "@/lib/subscription";
 import { createClient } from "@/lib/supabase/server";
 import { planAllowsHref, DIVULGACAO_DISPONIVEL } from "@/lib/plans";
-import { graceUntil } from "@/lib/asaasBilling";
+import { avisoAssinatura } from "@/lib/avisosAssinatura";
 import { SubscriptionGate } from "./assinatura/SubscriptionGate";
 import { PanelShell, type NavItem, type NavGroup } from "./PanelShell";
 import { InlineScript } from "@/components/InlineScript";
@@ -112,23 +112,25 @@ export default async function PanelLayout({
           salonName={membership.salons.name}
           access={access}
           hasSubscription={await hasAsaasSubscription(membership.salon_id)}
+          isOwner={membership.role === "owner"}
         />
       </div>
     );
   }
 
-  // Mensalidade vencida, ainda na tolerância: avisa só o dono, que é quem paga.
-  const grace = access && membership.role === "owner" ? graceUntil(access) : null;
-  if (grace) {
-    const dia = (d: Date) => d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" });
-    announcements.unshift({
-      // Dispensar vale só por hoje: amanhã o aviso volta.
-      id: `atraso-${slug}-${dia(new Date())}`,
-      message: `Ainda não recebemos o pagamento da sua assinatura. O painel continua liberado até ${dia(new Date(grace))}.`,
-      kind: "warning",
-      link_url: `/painel/${slug}/configuracoes?tab=assinatura`,
-      link_label: "Ver pagamento",
-    });
+  // Vencimento, fim do teste ou do acesso: avisa só o dono, que é quem paga.
+  // A segunda consulta só sai quando existe algum aviso possível.
+  const dono = access && membership.role === "owner" ? access : null;
+  if (dono && (avisoAssinatura(dono, true) || avisoAssinatura(dono, false))) {
+    const aviso = avisoAssinatura(dono, await hasAsaasSubscription(membership.salon_id));
+    if (aviso) {
+      announcements.unshift({
+        ...aviso,
+        id: `${slug}-${aviso.id}`,
+        kind: "warning",
+        link_url: `/painel/${slug}/configuracoes?tab=assinatura`,
+      });
+    }
   }
 
   // Filtra o menu por permissão e, quando o plano é conhecido, pelo tier do plano.

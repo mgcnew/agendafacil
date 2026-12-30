@@ -530,6 +530,8 @@ const ACTION_LABEL: Record<string, string> = {
   add_admin: "Adicionou admin",
   remove_admin: "Removeu admin",
   baixar_backup: "Baixou a cópia de segurança",
+  exportar_dados: "Baixou os dados do salão",
+  exportar_dados_senha_errada: "Errou a senha ao baixar os dados",
 };
 
 function AdminsPanel({ admins }: { admins: AdminUser[] }) {
