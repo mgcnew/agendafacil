@@ -26,7 +26,7 @@ URL** (guard `guardFeature`) quando o plano é Básico. No **trial**, o acesso �
   confirmado grava `current_period_end` = vencimento + 1 mês (fim do dia em Brasília).
 - **Tolerância:** quem atrasa usa o painel por mais 3 dias depois do vencimento, com um aviso para o dono. Vale
   também para a 1ª cobrança, contando do fim do teste grátis, desde que já tenha clicado em Assinar. O prazo está
-  na função `salon_access_status` (`20261224_tolerancia_atraso.sql`) e em `GRACE_DAYS` (textos): mude nos dois.
+  na função `_plano_vigente` (`20261231_pausa_agendamento_online.sql`), usada pelo painel e pelo link público, e em `GRACE_DAYS` (textos): mude nos dois.
   **A migração não foi aplicada na nuvem**; na VPS, o `03-restaurar.sh` aplica sozinho.
 - **Subir de plano** cobra na hora a diferença dos dias que faltam (`src/lib/planUpgrade.ts`), numa cobrança avulsa.
   O plano só muda quando ela é paga; a data da renovação não muda e as próximas mensalidades passam ao valor novo.
@@ -57,7 +57,7 @@ Regras aprovadas pelo dono em 30/12/2026:
 | 3 dias antes da mensalidade | Aviso no painel (o Asaas avisa por e-mail e SMS) | pronto |
 | Dias 1 a 3 de atraso | Tudo funciona, com a data da pausa no topo | pronto |
 | Depois do 3º dia | Painel pausado; o dono ainda paga e baixa os dados | pronto |
-| Depois do 3º dia | Página pública para de aceitar agendamento | falta |
+| Sem acesso, por qualquer motivo | Link público não aceita agendar, remarcar nem lista de espera; ver e cancelar, sim | pronto (`20261231_pausa_agendamento_online.sql`) |
 | 30 dias de atraso | Cancela a assinatura no Asaas | falta |
 | 90 dias sem acesso | Exclui os dados, com avisos 30, 7 e 1 dia antes | falta, por último |
 

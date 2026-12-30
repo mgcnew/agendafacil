@@ -29,7 +29,8 @@ export function SubscriptionGate({
       <div className="max-w-md text-center">
         <h1 className="font-display text-2xl font-bold">{salonName}</h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          {MOTIVO[access.status]} Assine para continuar usando o painel.
+          {MOTIVO[access.status]} O agendamento online também está pausado; os horários já marcados continuam
+          valendo. Assine para voltar a usar.
         </p>
       </div>
 

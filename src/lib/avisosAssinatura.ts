@@ -36,7 +36,7 @@ export function avisoAssinatura(
     return {
       // Dispensar vale só por hoje: amanhã o aviso volta.
       id: `atraso-${diaBR(agora)}`,
-      message: `Ainda não recebemos o pagamento da sua assinatura. O painel continua liberado até ${curto(new Date(atraso))} e depois fica pausado até o pagamento.`,
+      message: `Ainda não recebemos o pagamento da sua assinatura. O painel continua liberado até ${curto(new Date(atraso))}. Depois, ele e o agendamento online ficam pausados até o pagamento.`,
       link_label: "Ver pagamento",
     };
   }

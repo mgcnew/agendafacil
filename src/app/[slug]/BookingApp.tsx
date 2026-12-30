@@ -15,7 +15,7 @@ import { maskBrPhone, toStoredPhone } from "@/lib/whatsapp/phone";
 import { Calendar } from "@/components/Calendar";
 import { ConquistasLista, conquistasNovas, type ConquistasResposta } from "@/components/Conquistas";
 import { TimeSlots } from "@/components/TimeSlots";
-import { formatBRL, formatServicePrice, formatDuration, formatDateLong } from "@/lib/utils";
+import { formatBRL, formatServicePrice, formatDuration, formatDateLong, waLink } from "@/lib/utils";
 import { prazoTexto, sinalAoCancelar } from "@/lib/conta";
 import type { Json } from "@/lib/database.types";
 import {
@@ -67,6 +67,8 @@ type Salon = {
   home_max_km?: number | null;
   home_terms?: string | null;
 };
+const AGENDA_PAUSADA = "O agendamento online está pausado no momento. Fale com o salão para marcar.";
+
 type Service = {
   id: string;
   name: string;
@@ -108,7 +110,8 @@ type Appt = {
 };
 type ResaleProduct = { id: string; name: string; sale_price: number; unit: string; linked: boolean };
 
-type Step = "services" | "professional" | "time" | "auth" | "confirm" | "done" | "waitlist_done";
+/** "paused": o salão está sem acesso ao painel e não recebe pedidos pelo link. */
+type Step = "services" | "professional" | "time" | "auth" | "confirm" | "done" | "waitlist_done" | "paused";
 
 /**
  * Cada etapa vira um `?passo=` na URL, com entrada própria no histórico: o
@@ -219,9 +222,9 @@ type SinalPago = { appointment_id: string; amount: number; cancel_hours: number 
 const mapaDescontos = (rows: Desconto[]): Record<string, number> =>
   Object.fromEntries(rows.map((r) => [r.service_id, Number(r.discount_percent)]));
 
-export function BookingApp({ salon, catalogo }: { salon: Salon; catalogo: Catalogo | null }) {
+export function BookingApp({ salon, catalogo, aberta }: { salon: Salon; catalogo: Catalogo | null; aberta: boolean }) {
   const supabase = useMemo(() => createClient(), []);
-  const [step, setStep] = useState<Step>("services");
+  const [step, setStep] = useState<Step>(aberta ? "services" : "paused");
   const searchParams = useSearchParams();
   const passo = searchParams.get("passo");
   const [prosLoaded, setProsLoaded] = useState(!!catalogo);
@@ -665,7 +668,7 @@ export function BookingApp({ salon, catalogo }: { salon: Salon; catalogo: Catalo
   useEffect(() => {
     const hoje = todayLocal();
     const ativas = waitlist.filter((w) => w.status === "waiting" && w.preferred_date >= hoje);
-    if (!ativas.length || !services.length || !pros.length) { setVagasEspera({}); return; }
+    if (!aberta || !ativas.length || !services.length || !pros.length) { setVagasEspera({}); return; }
     let vivo = true;
     (async () => {
       const res: Record<string, string[]> = {};
@@ -683,7 +686,7 @@ export function BookingApp({ salon, catalogo }: { salon: Salon; catalogo: Catalo
       if (vivo) setVagasEspera(res);
     })();
     return () => { vivo = false; };
-  }, [waitlist, services.length, pros.length, esperaParaPedido, supabase, salon.id]);
+  }, [aberta, waitlist, services.length, pros.length, esperaParaPedido, supabase, salon.id]);
 
   // "Agendar agora" na espera: monta o pedido daquela espera e abre o dia.
   function agendarVaga(w: WaitlistEntry) {
@@ -710,7 +713,7 @@ export function BookingApp({ salon, catalogo }: { salon: Salon; catalogo: Catalo
     } as never);
     setJoiningWaitlist(false);
     if (error) {
-      setWaitlistErr("Não foi possível entrar na lista de espera. Tente novamente.");
+      setWaitlistErr(error.message?.includes("agenda_pausada") ? AGENDA_PAUSADA : "Não foi possível entrar na lista de espera. Tente novamente.");
       return;
     }
     const entradaId = (entrada as unknown as { id?: string } | null)?.id;
@@ -960,6 +963,8 @@ export function BookingApp({ salon, catalogo }: { salon: Salon; catalogo: Catalo
       setBookErr(
         m.includes("slot_taken")
           ? "Esse horário acabou de ser reservado. Escolha outro."
+          : m.includes("agenda_pausada")
+          ? AGENDA_PAUSADA
           : m.includes("telefone_invalido")
           ? "Confira seu celular: precisa ser um número com DDD."
           : m.includes("client_busy")
@@ -1105,7 +1110,7 @@ export function BookingApp({ salon, catalogo }: { salon: Salon; catalogo: Catalo
   // etapa da URL (recarga) — limitada ao que o rascunho permite. O horário
   // não volta: a vaga pode ter sido ocupada nesse meio-tempo.
   useEffect(() => {
-    if (restored || loadingServices || !prosLoaded) return;
+    if (!aberta || restored || loadingServices || !prosLoaded) return;
     let inicial: Step = "services";
     try {
       const raw = sessionStorage.getItem(draftKey(salon.slug));
@@ -1129,7 +1134,7 @@ export function BookingApp({ salon, catalogo }: { salon: Salon; catalogo: Catalo
     if ((STEP_SLUG[inicial] ?? null) !== passoNaUrl()) trocarUrl(inicial, "replace");
     setRestored(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- roda uma vez
-  }, [restored, loadingServices, prosLoaded]);
+  }, [aberta, restored, loadingServices, prosLoaded]);
 
   // Guarda o rascunho a cada escolha. Agendou: apaga.
   useEffect(() => {
@@ -1287,8 +1292,29 @@ export function BookingApp({ salon, catalogo }: { salon: Salon; catalogo: Catalo
       </header>
 
       {/* Stepper */}
-      {step !== "done" && (
+      {step !== "done" && step !== "paused" && (
         <Stepper step={step} />
+      )}
+
+      {step === "paused" && (
+        <Card className="p-6 text-center">
+          <CalendarDots aria-hidden className="mx-auto h-8 w-8 text-muted-foreground" />
+          <h2 className="mt-3 font-display text-lg font-semibold">Agendamento online pausado</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            No momento não dá para marcar por aqui. Fale direto com o salão para agendar ou remarcar. Horários já
+            marcados continuam valendo.
+          </p>
+          {salon.phone && (
+            <a
+              href={waLink(salon.phone, "Olá! Gostaria de marcar um horário.")}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-4 inline-flex h-11 items-center justify-center gap-2 rounded-[var(--radius)] bg-primary px-5 text-sm font-medium text-primary-foreground transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+            >
+              <Phone aria-hidden className="h-4 w-4" /> Chamar no WhatsApp
+            </a>
+          )}
+        </Card>
       )}
 
       {/* STEP: serviços */}
@@ -2056,7 +2082,7 @@ export function BookingApp({ salon, catalogo }: { salon: Salon; catalogo: Catalo
             onCancelWaitlist={cancelWaitlistEntry}
             cancelingWaitlistId={cancelingWaitlistId}
             onCancelAppt={cancelAppt}
-            onRescheduleAppt={abrirRemarcar}
+            onRescheduleAppt={aberta ? abrirRemarcar : null}
             okMsg={remarcadoMsg}
             cancelingId={cancelingId}
             cancelErr={cancelErr}
@@ -2315,7 +2341,8 @@ function MineDrawer({
   onCancelWaitlist: (id: string) => void;
   cancelingWaitlistId: string | null;
   onCancelAppt: (a: Appt) => void;
-  onRescheduleAppt: (a: Appt) => void;
+  /** null = agendamento online pausado */
+  onRescheduleAppt: ((a: Appt) => void) | null;
   /** recado de sucesso (ex.: depois de remarcar) */
   okMsg: string | null;
   cancelingId: string | null;
@@ -2505,7 +2532,7 @@ function MineDrawer({
                 new Date(a.starts_at).getTime() > agora;
               // Domicílio tem deslocamento combinado: muda pelo salão.
               const remarcavelAqui =
-                cancellable && a.service_mode !== "home" &&
+                !!onRescheduleAppt && cancellable && a.service_mode !== "home" &&
                 new Date(a.starts_at).getTime() - agora > REMARCAR_ANTECEDENCIA_MS;
               const limiteRemarcar = (a.reschedule_count ?? 0) >= REMARCAR_LIMITE;
               const sinalPago = sinais.find((s) => s.appointment_id === a.id);
@@ -2530,7 +2557,7 @@ function MineDrawer({
                     <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2">
                       {remarcavelAqui && !limiteRemarcar && (
                         <button
-                          onClick={() => onRescheduleAppt(a)}
+                          onClick={() => onRescheduleAppt?.(a)}
                           disabled={cancelingId === a.id}
                           className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline disabled:opacity-50 transition"
                         >
@@ -2578,6 +2605,7 @@ function MineDrawer({
  * agendamento — sem isso, trocar 14:00 por 14:30 aparecia como "ocupado".
  */
 const REMARCAR_ERROS: Record<string, string> = {
+  agenda_pausada: "O agendamento online está pausado. Para remarcar, fale com o salão.",
   slot_taken: "Esse horário acabou de ser ocupado. Escolha outro.",
   client_busy: "Você já tem outro horário marcado nesse momento.",
   too_late: "Faltam menos de 2 horas para o seu horário. Para remarcar, fale com o salão.",

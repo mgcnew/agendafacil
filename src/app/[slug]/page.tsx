@@ -61,6 +61,16 @@ async function getCatalogo(salonId: string): Promise<Catalogo | null> {
   }
 }
 
+/**
+ * O salão está recebendo agendamento? Quem barra de verdade é o banco; aqui é só
+ * para avisar antes. Se a consulta cair, a página abre normalmente.
+ */
+async function agendaAberta(salonId: string): Promise<boolean> {
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("public_booking_open" as never, { p_salon: salonId } as never);
+  return (data as boolean | null) !== false;
+}
+
 export async function generateMetadata({
   params,
 }: {
@@ -105,7 +115,7 @@ export default async function SalonBookingPage({
   const { slug } = await params;
   const salon = await getSalon(slug);
   if (!salon) notFound();
-  const catalogo = await getCatalogo(salon.id);
+  const [catalogo, aberta] = await Promise.all([getCatalogo(salon.id), agendaAberta(salon.id)]);
 
   // Negócio local pro Google — só nos salões reais (demo não entra no índice).
   const jsonLd = salon.is_demo
@@ -132,7 +142,7 @@ export default async function SalonBookingPage({
       {salon.is_demo && <DemoBanner niche={salon.niche as string} />}
       <main>
         <h1 className="sr-only">{seoHeading(salon as unknown as PublicSalonSeo)}</h1>
-        <BookingApp salon={salon} catalogo={catalogo} />
+        <BookingApp salon={salon} catalogo={catalogo} aberta={aberta} />
       </main>
     </div>
   );
