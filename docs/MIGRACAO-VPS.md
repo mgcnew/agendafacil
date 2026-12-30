@@ -1,7 +1,7 @@
 # Migração para a VPS — roteiro
 
-> **Situação em 23/12/2026:** ensaio no ar em https://teste.zulan.com.br; a produção continua na
-> Vercel + Supabase Cloud. O que já foi feito e o que falta: [CONTINUAR-VPS.md](CONTINUAR-VPS.md).
+> **Concluída em 29/12/2026.** Este roteiro fica como registro; `teste.zulan.com.br` não existe mais.
+> Situação atual e o que falta: [CONTINUAR-VPS.md](CONTINUAR-VPS.md).
 
 Tudo roda **na VPS**, por SSH. O computador que você usar só precisa de um terminal.
 

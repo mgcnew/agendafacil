@@ -1,125 +1,146 @@
-# Continuar a migração para a VPS
+# Continuar o Zulan de outro computador
 
-> **Situação em 23/12/2026.** O ensaio está no ar em https://teste.zulan.com.br e o login com conta
-> real funciona. A produção (`zulan.com.br`) continua na Vercel + Supabase Cloud, sem mudança.
-> O roteiro completo, com os comandos, é o [MIGRACAO-VPS.md](MIGRACAO-VPS.md).
+> **Situação em 30/12/2026.** `zulan.com.br` está em produção na VPS, com cobrança real ligada. Não existe
+> mais site de teste. O código em uso é o da branch **`infra/vps`**, não o da `master`.
 
 Este repositório é público: não escreva aqui senha, chave, IP nem dado de cliente.
 
+## 1. Começar no outro computador
 
-## Virada feita em 29/12/2026
+**a) Baixar o projeto**, já na branch certa:
 
-- `zulan.com.br` (principal), `www` (redireciona) e `api` estão na VPS, com `AMBIENTE=producao`. O domínio `teste` deixou de ser atendido.
-- Cópia final às 12h12. Jobs da nuvem **desligados**. A Vercel **não foi pausada** e o domínio segue cadastrado lá: é o caminho de volta.
-- Quem ainda tiver o endereço antigo na memória (até umas 16h do dia 29) grava no banco da nuvem. Conferir lá o que tem `created_at` depois de `2026-12-29 15:12+00`.
-- **Falta:** salões lerem o QR do WhatsApp; só depois `./05-ligar-jobs.sh`. Pausar a Vercel.
-- Configuração anterior em `/opt/zulan/env.antes-virada`; dados do ensaio em `/opt/zulan/dados/antigo-*`; imagem `zulan-app:teste-final`.
+```powershell
+git clone -b infra/vps https://github.com/mgcnew/agendafacil.git
+```
 
-## Para começar em outro computador
+Se o projeto já existir lá, dentro da pasta dele: `git fetch`, `git switch infra/vps` e `git pull --ff-only`.
 
-1. Baixe o projeto e entre na branch da migração:
-   ```powershell
-   git clone -b infra/vps https://github.com/mgcnew/agendafacil.git
-   ```
-2. **Acesso à VPS.** Ela só aceita chave SSH, e a chave atual ficou no computador antigo. Crie outra:
-   ```powershell
-   ssh-keygen -t ed25519 -f $HOME\.ssh\zulan_vps
-   ```
-   Depois acrescente o conteúdo de `zulan_vps.pub` (uma linha, é pública) ao arquivo
-   `/root/.ssh/authorized_keys` da VPS, pelo computador antigo ou pelo console do provedor.
-   Não apague as linhas que já estão lá. O console troca símbolos ao colar: se a chave pública tiver
-   `/` ou `+` e não funcionar, gere outra até sair uma sem eles. O arquivo sem `.pub` é secreto.
-3. Teste: `ssh -i $HOME\.ssh\zulan_vps root@teste.zulan.com.br`
-4. **Só para rodar o site no computador:** copie o `.env.local` do computador antigo por um meio
-   seguro (não está no GitHub) e rode `npm install` e `npm run dev`. Atenção: ele usa o banco de
-   **produção**, então o que gravar em `localhost` é real.
-5. Conecte de novo no Claude o que for usar: Hostinger (DNS) e Supabase.
+**b) Criar uma chave de acesso à VPS** (cada computador tem a sua):
+
+```powershell
+ssh-keygen -t ed25519 -f $HOME\.ssh\zulan_vps
+```
+
+São criados dois arquivos. O `zulan_vps` é **secreto** e não sai do computador. O `zulan_vps.pub` é público:
+peça ao Claude do computador que já tem acesso para acrescentar essa linha a `/root/.ssh/authorized_keys` da VPS,
+sem apagar as que já estão lá. Sem o computador antigo, use o console do provedor. Ele troca símbolos ao colar: se
+a chave tiver `/` ou `+` e não funcionar, gere outra.
+
+**c) Testar o acesso:**
+
+```powershell
+ssh -i $HOME\.ssh\zulan_vps root@zulan.com.br "docker ps --filter name=zulan-app"
+```
+
+**d) Abrir a pasta no Claude e pedir:** "leia docs/CONTINUAR-VPS.md e continue pelos e-mails de aviso".
+
+**Só para rodar o site no computador:** copie o `.env.local` por um meio seguro (não está no GitHub) e rode
+`npm install` e `npm run dev`. Ele aponta para o banco **antigo**, na nuvem: não mostra os dados atuais, não tem as
+últimas mudanças do banco, e o que for gravado ali não chega à produção.
 
 Os segredos da VPS já estão nela, em `/opt/zulan/app/deploy/.env`. Não precisa levar.
 
-## O que já está pronto
+## 2. O que falta
 
-- [x] DNS `teste` e `api-teste` apontando para a VPS
-- [x] Os 12 serviços no ar, com limite de memória, ao lado do outro sistema da VPS
-- [x] Banco (62 tabelas), 12 usuários e 34 fotos copiados e conferidos com a origem
-- [x] Permissões iguais às da origem; painel do banco fechado para a internet
-- [x] HTTPS nos dois endereços
-- [x] Login corrigido: fora da Vercel ele mandava para `0.0.0.0:3000` (`src/lib/origem.ts`)
-- [x] Proteções do ensaio: jobs desligados e celulares apagados **na cópia**
+### Próximo: e-mails de aviso ao dono do salão
+- [ ] 7, 3 e 1 dia antes do fim do teste grátis (regra aprovada)
+- [ ] No dia da pausa, explicando como voltar e como baixar os dados (sugestão, falta o ok do dono)
+- [ ] Aviso de mensalidade: não fazer. O Asaas já envia
+- **Serviço:** Resend, já usado nos e-mails de login (remetente `nao-responda@zulan.com.br`). O plano grátis tem 3.000
+  por mês e **100 por dia**, divididos com o login: um erro de repetição deixaria pessoas sem recuperar a senha
+- **Cuidados:** cada aviso sai uma vez só; não enviar para demonstração, cortesia nem quem já assinou; não disparar
+  para testes vencidos há tempo. Primeiro um envio de teste só para o dono do Zulan, depois ligar
+- Hoje o app não envia e-mail: só o serviço de login envia. A chave está no `.env` da VPS (`SMTP_PASS`)
 
-## O que falta, na ordem
+### Depois, nesta ordem
+- [ ] **30 dias de atraso:** cancelar a assinatura no Asaas
+- [ ] **Termos e Privacidade:** incluir a guarda por 90 dias e anunciar a regra
+- [ ] **90 dias sem acesso:** excluir os dados, com avisos 30, 7 e 1 dia antes. Conta só a partir do anúncio.
+      `admin_audit_log.actor` aponta para o usuário: apagar quem tem registro ali falha se isso não for tratado
 
-### 1. E-mail (Resend) — pronto
-- [x] Chave `zulan-vps` em uso na VPS; "Esqueci a senha" testado: o e-mail chega e o link abre a tela certa
+As regras e a situação de cada uma estão em [BILLING-ASAAS.md](BILLING-ASAAS.md).
 
-### 2. Notificações (Firebase) — pronto
-- [x] Configuração do projeto `zulan-b9f5b` e conta de serviço no `.env` da VPS; site remontado
-- [x] Testado em 24/12/2026: agendamento criado no ensaio, aviso recebido no celular
-- [ ] Conferir se a produção usa esse mesmo projeto. Se for outro, no dia da virada todos os
-      aparelhos precisam ativar as notificações de novo
+### Depende do dono
+- [ ] **Salões lerem o QR do WhatsApp**, e só então `./05-ligar-jobs.sh`. **Até lá as 11 tarefas automáticas estão
+      desligadas:** sem lembretes, fila do WhatsApp, aniversários nem limpeza das demonstrações
+- [ ] **Primeira cobrança real** com um salão próprio, e o estorno dela. Avisar antes de estornar, para acompanhar
+- [ ] **Pausar a Vercel** (continua como caminho de volta)
+- [ ] Autorizar a consulta ao banco da nuvem: ver se algo foi criado lá depois de `2026-12-29 15:12+00`. Quem tinha o
+      endereço antigo na memória gravou lá até umas 16h daquele dia
+- [ ] `OPENAI_API_KEY` e `DEEPSEEK_API_KEY` na VPS (estão na Vercel). Sem elas, o que usa IA não funciona
 
-### 3. Cobrança (Asaas) — LIGADA em produção em 30/12/2026
-- [x] Auditoria completa em 24/12/2026: `./auditar-cobranca.sh` (salão fictício, apagado no fim). Detalhes
-      e o que foi corrigido: [BILLING-ASAAS.md](BILLING-ASAAS.md)
-- [x] `./ligar-asaas.sh` testado com a chave do sandbox: confere a chave, grava, reinicia, cadastra o webhook
-      e volta sozinho se algo falhar
-- [x] Chave de produção e webhook em `zulan.com.br`; webhook do sandbox removido
-- [ ] Primeira cobrança real com um salão próprio, e o estorno dela
-- [ ] Avisos e guarda dos dados: ver a tabela em [BILLING-ASAAS.md](BILLING-ASAAS.md)
-- As correções da cobrança estão só nesta branch. **Não ligar a cobrança na Vercel sem elas**
-- A conta de sandbox é dividida com outro projeto: não mexer no webhook dele
+### Quando der
+- [ ] **Branch `feat/capa-e-passos`:** foto de capa e nova seção "Como funciona". Está no GitHub, mas não na produção.
+      Ao juntar com `infra/vps` há conflito em `src/app/page.tsx`. Falta testar o envio real de uma capa
+- [ ] **Juntar `infra/vps` na `master`**, que está atrasada. Atenção: a Vercel publica a `master`
+- [ ] **Proxy independente:** hoje os acessos passam pelo Caddy do outro sistema da VPS. Fazer fora do horário dele e
+      com o ok do dono. Descobrir também quem publica as atualizações dele
+- [ ] Conferir se as notificações usam o mesmo projeto Firebase de antes da virada; se não, cada aparelho precisa
+      ativar de novo
+- [ ] Responder a uma mensagem do WhatsApp e conferir se chega ao Zulan
+- [ ] Rever a promessa de "backups automáticos diários" na página inicial: a cópia para fora da VPS é manual
+- [ ] Preço da coloração: R$ 120 no topo da página inicial e R$ 180 na seção nova (branch da capa)
+- [ ] Login: `src/lib/supabase/jwks.ts` busca a lista de chaves a cada acesso. Funciona, só gasta uma ida a mais
 
-### 4. WhatsApp — pronto no ensaio
-- [x] Número de teste conectado na Evolution da VPS, com retorno para `teste.zulan.com.br`
-- [x] Testado em 24/12/2026: agendamento criado, mensagem entregue em cerca de um minuto
-- [ ] Responder à mensagem e conferir se a resposta chega ao Zulan
-- [ ] Desconectar o número e rodar `./05-ligar-jobs.sh --desligar` ao terminar o ensaio. Com a fila
-      ligada, agendar para um cliente da cópia manda mensagem para uma pessoa real
+## 3. O que já está no ar
 
-### 5. IA (opcional)
-- [ ] `OPENAI_API_KEY` e `DEEPSEEK_API_KEY`, da Vercel
+- **Virada em 29/12/2026:** `zulan.com.br`, `www` e `api` na VPS. Tarefas da nuvem desligadas
+- **Cobrança real em 30/12/2026:** chave e webhook de produção. Assinar agora gera cobrança de verdade
+- **Avisos no painel, baixar os dados e pausa do agendamento online:** 30/12/2026, conferidos em produção
+- **E-mail de login e notificações:** testados. **WhatsApp:** entrega testada com um número de teste
+- **Backup:** todo dia às 3h30, guardado por 7 dias na VPS. A cópia para fora é o botão em `/admin` → Administração.
+  Não inclui o `.env` nem a sessão do WhatsApp: guardar o `.env` no gerenciador de senhas. Se a VPS falhar, perde-se
+  o que entrou depois do último arquivo baixado (risco aceito pelo dono)
+- **Porta de entrada:** `vigiar-entrada.sh` religa sozinho em até um minuto quando o outro sistema reinicia
+- **Login persistente:** quem já entrou vai direto ao painel; sair desconecta só aquele aparelho
 
-### 6. Backup — pronto
-- [x] `backup.sh` roda todo dia às 3h30 (cron do root) e guarda 7 dias na própria VPS. Era às 4h30, a mesma
-      hora em que a VPS se reinicia para atualizar: em 25/12/2026 a cópia se perdeu por isso
-- [x] **Cópia para fora:** botão em `/admin` → Administração baixa o último pacote. Só administrador da
-      plataforma, cada pedido fica em `admin_audit_log`, e a primeira aba lembra depois de 7 dias sem baixar
-- [x] Testado em 29/12/2026: o arquivo baixado pelo botão foi restaurado em ambiente separado e bateu com a origem
-- [x] Restauração testada em 24/12/2026 com o `03-restaurar.sh`, em ambiente separado: dados, senhas,
-      permissões e as 34 fotos conferem. Levou 18 segundos
-- O backup não inclui o `.env` nem a sessão do WhatsApp: guardar o `.env` no gerenciador de senhas
+## 4. Publicar uma mudança
 
-**Decisão do dono (24/12/2026): cópia externa manual, sem envio automático.** Falta programar:
-- [ ] **Backup do salão, nas Configurações** (depois da virada): seção "Seus dados", só para o dono, com
-      planilhas de clientes, agenda, serviços, equipe, caixa, estoque e pacotes. Fichas de saúde só se a
-      pessoa marcar. Lembrete mensal na tela inicial
-- Risco assumido: se a VPS falhar, perde-se o que entrou depois do último arquivo baixado
-- A página inicial promete "backups automáticos diários": rever o texto na virada
+1. No computador: `npx tsc --noEmit`, `npx vitest run`, commit e `git push origin HEAD:infra/vps`.
+2. Na VPS, em `/opt/zulan/app/deploy`:
+   ```text
+   git pull --ff-only
+   docker tag zulan-app:local zulan-app:antes-NOME
+   ./dc build --builder zulan app
+   ./dc up -d --no-deps --wait app
+   ```
+3. **Mudança no banco:** o `git pull` não aplica. Rode o arquivo de `supabase/migrations/` antes de trocar o app, em uma
+   transação só, e depois `notify pgrst, 'reload schema';`:
+   ```text
+   docker exec -i supabase-db psql -X -1 -v ON_ERROR_STOP=1 -U postgres -d postgres < ../supabase/migrations/ARQUIVO.sql
+   ```
+4. **Voltar atrás:** `docker tag zulan-app:antes-NOME zulan-app:local` e `./dc up -d --no-deps --wait app`. A última
+   versão anterior é `zulan-app:antes-pausa`; as funções do banco de antes da pausa estão em
+   `/opt/zulan/funcoes-antes-pausa.sql`.
 
-### 7. Porta de entrada — religação automática pronta
-Os acessos passam pelo Caddy do outro sistema, por uma ligação que some quando ele reinicia.
-- [x] `vigiar-entrada.sh` confere a cada minuto (cron do root) e religa sozinho. Testado em 29/12/2026: ligação
-      derrubada de propósito, Zulan de volta em 11 s, outro site sem nenhuma falha. Registro em
-      `/opt/zulan/vigia-entrada.log`
-- Decisão do dono: virar com essa religação. Se o outro sistema parar de vez, o Zulan para junto
-- [ ] Depois da virada: proxy independente, a solução definitiva
-- [ ] Descobrir quem publica as atualizações do outro sistema
-- [x] Redirecionamento de `www` e liberação para o Google em produção: `./ligar-no-proxy.sh` já trata os dois
-      (testado em 24/12/2026 numa entrada isolada, com os domínios de produção)
-- [ ] Fazer fora do horário do outro sistema e com o ok do dono: o site dele sai do ar por segundos
+## 5. Se algo sair do lugar
 
-### 8. Terminar o ensaio
-- [ ] Criar e cancelar um agendamento, enviar uma foto, agendar pelo link público, abrir no celular
-- [ ] Preencher `ACME_EMAIL` (só tem efeito se o Caddy do Zulan passar a cuidar do HTTPS)
+Na VPS, em `/opt/zulan/app/deploy`:
 
-### 9. Virada
-- [ ] Seguir a Parte 3 do [MIGRACAO-VPS.md](MIGRACAO-VPS.md). **Os dados são copiados de novo nesse
-      dia:** a cópia do ensaio parou em 23/12/2026, 11h35.
+| Situação | Comando |
+|---|---|
+| Conferir tudo (só lê) | `./verificar.sh` |
+| O site parou de abrir depois que o outro sistema foi atualizado ou reiniciado | Volta em até um minuto. Se não: `/opt/zulan/vigia-entrada.log` e `./ligar-no-proxy.sh` |
+| Desfazer a ligação com o outro sistema | `./ligar-no-proxy.sh --desligar` (o Zulan sai do ar) |
+| Ver erros do site | `./dc logs --tail 50 app` |
+
+## 6. Para o Claude que continuar daqui
+
+1. O outro sistema da VPS está em produção e atende clientes. Não pare, reinicie nem altere nada dele
+   sem o ok do dono. Confira se o site dele responde antes e depois de cada passo.
+2. `deploy/.env`, `deploy/dumps` e `deploy/backups` têm segredos e dados pessoais: não mostre nem commite.
+3. O dono não usa terminal no dia a dia: passos curtos, um comando por vez, e segredos nunca no chat.
+4. Não aplique nada no Supabase da nuvem sem ele pedir. Commit, push e publicação também só com o ok dele.
+5. Teste em produção só com salão fictício, apagado no fim, ou em transação desfeita (`rollback`).
+6. **A cobrança é real:** não rode `auditar-cobranca.sh` nem crie assinatura de teste sem o ok do dono. A conta de
+   sandbox é dividida com outro projeto: não mexer no webhook dele.
+7. Salão `active` sem assinatura no Asaas é de propósito (demonstrações e uma cortesia): não "corrigir".
+
+# Referência
 
 ## Saldo e sinal (29/12/2026)
 
-Pronto e testado **só no site de teste**. Na produção não existe: o código depende da migração
-`20261229_saldo_e_sinal.sql`, que entra junto na virada (o `03-restaurar.sh` já aplica).
+No ar. Migração `20261229_saldo_e_sinal.sql`.
 
 - **Saldo:** a cliente deixa um valor, ou o troco, para usar depois. Fica na ficha dela, sem validade.
 - **Sinal:** Configurações → Caixa. Desligado até o salão ligar (sugestão: 30%, cancelar até 24 h antes).
@@ -133,52 +154,8 @@ Pronto e testado **só no site de teste**. Na produção não existe: o código 
 
 ## Trocar dois clientes de horário (29/12/2026)
 
-Pronto **só no site de teste**; depende da migração `20261230_trocar_horarios.sql`, que o `03-restaurar.sh` já
-aplica. Botão "Trocar com outro cliente" no agendamento (`SwapAppointment.tsx`). A função `swap_appointments`
+No ar. Migração `20261230_trocar_horarios.sql`. Botão "Trocar com outro cliente" no agendamento (`SwapAppointment.tsx`). A função `swap_appointments`
 calcula a prévia e grava com a mesma conta: as duas mudanças saem juntas ou nenhuma sai.
 
 - Trocam dia, horário e profissional; serviço, preço e sinal seguem com o cliente. Durações diferentes ajustam o início.
 - Conflito impede a troca; quem gerencia a agenda pode confirmar como encaixe. Domicílio não entra (usar Remarcar).
-
-## Funções abertas a visitantes (corrigido)
-
-Doze funções do painel (relatórios, convites, reativação, pacotes) respondiam sem login. Fechadas no teste
-e na nuvem em 29/12/2026 com `20261229_fecha_funcoes_visitante.sql`. Pode rodar de novo sem efeito.
-
-## Login persistente (29/12/2026)
-
-No teste; **falta levar para a produção** (não depende do banco nem da virada). O app instalado abre em `/`:
-quem já entrou vai direto ao painel, e o botão Entrar não pede senha a quem está conectado
-(`src/lib/auth/contaNoAparelho.ts`). Sair desconecta só aquele aparelho, antes desconectava todos.
-
-## Fora da migração
-
-- **Branch `feat/capa-e-passos`:** foto de capa do salão e nova seção "Como funciona". Não está na VPS
-  nem na produção. Falta testar o envio real de uma capa e juntar na `master`.
-- **Preço diferente na página inicial:** a coloração aparece a R$ 120 no topo e a R$ 180 na nova seção.
-- **Desempenho na VPS:** o login usa HS256 e a lista de chaves públicas vem vazia, então
-  `src/lib/supabase/jwks.ts` a busca de novo a cada acesso. Funciona, só gasta uma ida a mais.
-
-- **Site URL do Supabase da nuvem:** ainda é `https://agendafacil-chi.vercel.app`. Trocar por
-  `https://zulan.com.br` em Authentication → URL Configuration. Pedidos feitos em `localhost` usam a
-  produção e caem na página inicial: teste sempre em `teste.zulan.com.br`.
-
-## Se algo sair do lugar
-
-Na VPS, em `/opt/zulan/app/deploy`:
-
-| Situação | Comando |
-|---|---|
-| Conferir tudo (só lê) | `./verificar.sh` |
-| O site parou de abrir depois que o outro sistema foi atualizado ou reiniciado | Volta em até um minuto. Se não: `/opt/zulan/vigia-entrada.log` e `./ligar-no-proxy.sh` |
-| Desfazer a ligação com o outro sistema | `./ligar-no-proxy.sh --desligar` |
-| Remontar o site depois de mudar o código | `git pull`, `./dc build --builder zulan app`, `./dc up -d --no-deps app` |
-| Ver erros do site | `./dc logs --tail 50 app` |
-
-## Para o Claude que continuar daqui
-
-1. O outro sistema da VPS está em produção e atende clientes. Não pare, reinicie nem altere nada dele
-   sem o ok do dono. Confira se o site dele responde antes e depois de cada passo.
-2. `deploy/.env` e `deploy/dumps` têm segredos e dados pessoais: não mostre nem commite.
-3. O dono não usa terminal no dia a dia: passos curtos, um comando por vez, e segredos nunca no chat.
-4. Não aplique nada no Supabase da nuvem sem ele pedir.

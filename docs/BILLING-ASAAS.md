@@ -1,6 +1,6 @@
 # Billing — Assinatura via Asaas
 
-Integração de assinatura recorrente por salão. Construído para começar no **Sandbox**.
+Assinatura recorrente por salão. **Em produção, com cobrança real, desde 30/12/2026.**
 
 ## Planos (`src/lib/plans.ts`)
 
@@ -130,6 +130,8 @@ novo no dia do pagamento, sem acerto dos dias que restavam.
 de pagar segue com acesso. O Asaas avisa por e-mail quando a fila para: não ignore esse e-mail.
 
 ## Ligar a cobrança de verdade (na VPS)
+
+Feito em 30/12/2026, menos o passo 5. Fica aqui para refazer, se um dia precisar.
 
 1. Conta do Asaas de produção aprovada, com os dados para receber preenchidos.
 2. Em produção (`AMBIENTE=producao`), com as correções acima publicadas.
