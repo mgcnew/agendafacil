@@ -103,18 +103,19 @@ As regras e a situação de cada uma estão em [BILLING-ASAAS.md](BILLING-ASAAS.
 1. No computador: `npx tsc --noEmit`, `npx vitest run`, commit e `git push origin HEAD:infra/vps`.
 2. Na VPS, em `/opt/zulan/app/deploy`:
    ```text
-   git pull --ff-only
-   docker tag zulan-app:local zulan-app:antes-NOME
-   ./dc build --builder zulan app
-   ./dc up -d --no-deps --wait app
+   ./publicar.sh
    ```
-3. **Mudança no banco:** o `git pull` não aplica. Rode o arquivo de `supabase/migrations/` antes de trocar o app, em uma
-   transação só, e depois `notify pgrst, 'reload schema';`:
+   Ele baixa, monta, troca o site e limpa os restos: guarda as 3 versões anteriores e até 6 GB do montador, e desliga o
+   montador no fim. Se algo falhar, o site fica na versão atual. Não monte com `./dc build`: enche o disco.
+3. **Mudança no banco:** o `publicar.sh` não aplica: ele para e avisa. Faça `./backup.sh`, aplique o arquivo em uma
+   transação só, e publique com `--banco-aplicado`:
    ```text
-   docker exec -i supabase-db psql -X -1 -v ON_ERROR_STOP=1 -U postgres -d postgres < ../supabase/migrations/ARQUIVO.sql
+   git show origin/infra/vps:supabase/migrations/ARQUIVO.sql | docker exec -i supabase-db psql -X -1 -v ON_ERROR_STOP=1 -U postgres -d postgres
+   docker exec supabase-db psql -X -U postgres -d postgres -c "notify pgrst, 'reload schema'"
+   ./publicar.sh --banco-aplicado
    ```
-4. **Voltar atrás:** `docker tag zulan-app:antes-NOME zulan-app:local` e `./dc up -d --no-deps --wait app`. A última
-   versão anterior é `zulan-app:antes-amanha`, que funciona com o banco atual; a estrutura do banco de antes da fila
+4. **Voltar atrás:** `docker images zulan-app` lista as versões guardadas (`antes-…`). Depois,
+   `docker tag zulan-app:antes-NOME zulan-app:local` e `./dc up -d --no-deps --wait app`. A estrutura do banco de antes da fila
    está em `/opt/zulan/estrutura-antes-senhas.sql`.
 
 ## 5. Se algo sair do lugar

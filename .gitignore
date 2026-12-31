@@ -52,3 +52,4 @@ APLICAR-whatsapp.sql
 deploy/dumps/
 deploy/backups/
 deploy/.entrada-ligada*
+deploy/.publicando
