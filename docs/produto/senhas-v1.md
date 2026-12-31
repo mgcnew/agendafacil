@@ -32,7 +32,7 @@ automática de clientes entre profissionais, espera calculada pelo histórico e 
 | Já tem horário hoje | Se a senha usar um celular com horário marcado, só a equipe vê o aviso. Mostrar ao cliente revelaria a agenda de outra pessoa |
 | Pegar senha de casa | O salão escolhe: **só pelo QR** (padrão) ou também pelo link de agendamento |
 | Chamado e não veio | Após 5 minutos aparece **"Passar a vez"**. Ele volta duas posições atrás, uma única vez; na segunda, sai da fila |
-| Desistiu | O cliente sai pelo celular, ou a equipe remove |
+| Desistiu | O cliente sai pelo celular, ou a equipe remove. Quem sai pelo celular gera um aviso na tela Fila por 30 minutos e fica na lista "Desistiram hoje" (migração `20270103_fila_desistencias.sql`) |
 | Fim do dia | Não dá senha quando a estimativa passa do horário de fechamento. A equipe pode dar mesmo assim |
 | Sem celular | A equipe cria a senha, só com nome e serviço |
 | Internet caiu | A senha continua valendo: ela fica no sistema, não no celular |

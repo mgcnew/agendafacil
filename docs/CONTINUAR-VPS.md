@@ -114,7 +114,7 @@ As regras e a situação de cada uma estão em [BILLING-ASAAS.md](BILLING-ASAAS.
    docker exec -i supabase-db psql -X -1 -v ON_ERROR_STOP=1 -U postgres -d postgres < ../supabase/migrations/ARQUIVO.sql
    ```
 4. **Voltar atrás:** `docker tag zulan-app:antes-NOME zulan-app:local` e `./dc up -d --no-deps --wait app`. A última
-   versão anterior é `zulan-app:antes-senhas`, que funciona com o banco atual; a estrutura do banco de antes da fila
+   versão anterior é `zulan-app:antes-desistencias`, que funciona com o banco atual; a estrutura do banco de antes da fila
    está em `/opt/zulan/estrutura-antes-senhas.sql`.
 
 ## 5. Se algo sair do lugar

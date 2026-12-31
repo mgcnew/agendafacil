@@ -1,9 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { erroDaFila, esqueceuDeFinalizar, faixaEspera, horaPrevista, linkDoQr, textoEspera } from "./fila";
+import { desistenciasNovas, erroDaFila, esqueceuDeFinalizar, faixaEspera, horaPrevista, linkDoQr, textoEspera } from "./fila";
 import { desenharQr } from "./qr";
 
 const AGORA = "2027-01-04T15:00:00.000Z";
 const daqui = (min: number) => new Date(Date.parse(AGORA) + min * 60_000).toISOString();
+
+describe("desistências", () => {
+  const d = (id: string, min: number) => ({ id, number: 1, name: "Ana", left_at: daqui(min), called_member_id: null, services: "Corte" });
+  it("avisa só as recentes que ninguém fechou", () => {
+    expect(desistenciasNovas({ now: AGORA, left: [d("a", -1), d("b", -29), d("c", -31), d("e", -2)] }, ["e"]).map((x) => x.id)).toEqual(["a", "b"]);
+  });
+  it("banco ainda sem a lista não quebra a tela", () => {
+    expect(desistenciasNovas({ now: AGORA }, [])).toEqual([]);
+  });
+});
 
 describe("espera", () => {
   it("o exemplo do plano: 75 min viram 1h10 a 1h35", () => {

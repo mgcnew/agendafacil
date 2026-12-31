@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import {
   ArrowClockwise, BellRinging, ChatCircle, CircleNotch, MonitorPlay, PersonSimpleWalk, Play, Plus, Printer, Scissors, SkipForward, Ticket, Trash, Warning, X,
@@ -14,7 +14,7 @@ import { usePulso } from "@/lib/usePulso";
 import { cn, formatDuration, formatTime, waLink } from "@/lib/utils";
 import { maskBrPhone, toStoredPhone } from "@/lib/whatsapp/phone";
 import {
-  erroDaFila, esqueceuDeFinalizar, mensagemVez, minutosAte, pessoas, textoEspera, type Chamada, type MembroFila, type QuadroFila, type SenhaFila,
+  desistenciasNovas, erroDaFila, esqueceuDeFinalizar, mensagemVez, minutosAte, pessoas, textoEspera, type Chamada, type MembroFila, type QuadroFila, type SenhaFila,
 } from "@/lib/fila";
 import { FinalizeModal } from "../TodayAgenda";
 
@@ -22,6 +22,7 @@ type Servico = { id: string; name: string; duration_min: number };
 type Cobranca = { id: string; client: string; time: string; price: number };
 const CARTAO = "mx-auto w-full space-y-4 rounded-b-none p-6 sm:max-w-md sm:rounded-[var(--radius)]";
 const ATALHO = "inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] border border-border px-3 text-sm font-medium transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]";
+const VISTAS = "fila-desistencias-vistas";
 const primeiro = (s: string) => s.trim().split(" ")[0];
 
 /** O balcão da fila. Quem gerencia mexe em tudo; profissional, só no próprio cartão. */
@@ -39,6 +40,20 @@ export function FilaManager({ salonId, slug, salonName, eu, gerencia, inicial, s
   const [naoCabe, setNaoCabe] = useState<{ membro: MembroFila; c: Chamada } | null>(null);
   const [comecando, setComecando] = useState<SenhaFila | null>(null);
   const [escolhendo, setEscolhendo] = useState<SenhaFila | null>(null);
+
+  // Avisos de desistência já fechados neste aparelho: recarregar a página não os traz de volta.
+  const [vistas, setVistas] = useState<string[] | null>(null);
+  useEffect(() => {
+    let guardadas: string[] = [];
+    try { guardadas = JSON.parse(localStorage.getItem(VISTAS) ?? "[]"); } catch {}
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- o servidor não tem localStorage
+    setVistas(Array.isArray(guardadas) ? guardadas : []);
+  }, []);
+  function fecharDesistencias(ids: string[]) {
+    const novas = [...(vistas ?? []), ...ids].slice(-200);
+    setVistas(novas);
+    try { localStorage.setItem(VISTAS, JSON.stringify(novas)); } catch {}
+  }
 
   const ler = usePulso(async () => {
     const { data, error } = await supabase.rpc("queue_board", { p_salon: salonId });
@@ -77,6 +92,8 @@ export function FilaManager({ salonId, slug, salonName, eu, gerencia, inicial, s
   }
 
   const esperando = q.tickets.filter((t) => t.state === "waiting");
+  const sairam = q.left ?? [];
+  const avisar = q.open && vistas ? desistenciasNovas(q, vistas) : [];
   const naFila = q.members.filter((m) => m.joined);
   const fora = q.members.filter((m) => !m.joined);
   const mexe = (m: MembroFila) => gerencia || m.id === eu;
@@ -108,6 +125,21 @@ export function FilaManager({ salonId, slug, salonName, eu, gerencia, inicial, s
           <button type="button" aria-label="Fechar aviso" onClick={() => setErro(null)}><X className="h-4 w-4" /></button>
         </div>
       )}
+
+      <div role="status" className="space-y-2 empty:hidden">
+        {avisar.map((d) => (
+          <div key={d.id} className="flex items-start justify-between gap-3 rounded-[var(--radius)] border border-amber-500/40 bg-amber-500/15 px-3 py-2.5 text-sm">
+            <p>
+              <strong className="font-semibold">{d.name} desistiu</strong> (senha {d.number}), às {formatTime(d.left_at)}.
+              {d.called_member_id && ` A senha já tinha sido chamada para ${primeiro(nomeDe(d.called_member_id)) || "a equipe"}: pode chamar a próxima.`}
+            </p>
+            <button type="button" aria-label={`Fechar aviso de ${d.name}`} onClick={() => fecharDesistencias([d.id])}
+              className="-m-1.5 shrink-0 rounded-[var(--radius)] p-2.5 hover:bg-amber-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        ))}
+      </div>
 
       {!q.open ? (
         gerencia ? (
@@ -176,6 +208,21 @@ export function FilaManager({ salonId, slug, salonName, eu, gerencia, inicial, s
               })}
             </ol>
           </section>
+
+          {sairam.length > 0 && (
+            <section aria-labelledby="desistiram" className="space-y-2">
+              <h2 id="desistiram" className="font-display text-lg font-semibold">Desistiram hoje ({sairam.length})</h2>
+              <ul className="divide-y divide-border rounded-[var(--radius)] border border-border bg-card text-sm">
+                {sairam.map((d) => (
+                  <li key={d.id} className="flex items-center gap-4 px-4 py-2.5 text-muted-foreground">
+                    <span className="w-10 shrink-0 text-center font-display font-bold tabular-nums">{d.number}</span>
+                    <span className="min-w-0 flex-1"><span className="font-medium text-foreground">{d.name}</span> · {d.services}</span>
+                    <span className="shrink-0 text-xs">às {formatTime(d.left_at)}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </>
       )}
 

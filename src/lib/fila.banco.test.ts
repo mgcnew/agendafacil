@@ -11,12 +11,13 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 120_000 });
 const DIR = "supabase/migrations/";
 const ESTA = "20270102_fila_de_senhas.sql";
+const DEPOIS = "20270103_fila_desistencias.sql";
 const REAL = process.env.ESQUEMA_REAL && existsSync(process.env.ESQUEMA_REAL) ? process.env.ESQUEMA_REAL : null;
 
 function funcao(nome: string): string {
   const re = new RegExp(`create or replace function public\\.${nome}\\s*\\([\\s\\S]*?as (\\$\\w*\\$)[\\s\\S]*?\\1\\s*;`, "gi");
   let ultima = "";
-  for (const f of readdirSync(DIR).filter((x) => x.endsWith(".sql") && x !== ESTA).sort())
+  for (const f of readdirSync(DIR).filter((x) => x.endsWith(".sql") && x !== ESTA && x !== DEPOIS).sort())
     for (const m of readFileSync(DIR + f, "utf8").matchAll(re)) ultima = m[0];
   if (!ultima) throw new Error(`${nome} não encontrada`);
   return ultima;
@@ -36,7 +37,7 @@ const entrar = (uid: string | null) => db.exec(`select set_config('t.uid', '${ui
 type Minha = { number: number; state: string; ahead: number; est_at: string | null; now: string; member: string; skips: number };
 type Info = { open: boolean; allowed: boolean; waiting: number; full: boolean; too_late: boolean; est_at: string | null; now: string; members: string[] };
 type Ticket = { id: string; number: number; state: string; est_at: string | null; client: { id: string; name: string } | null; booked_at: string | null; name: string };
-type Quadro = { open: boolean; accepting: boolean; done: number; tickets: Ticket[]; members: { id: string; on: boolean; serving: { id: string; client: string } | null; called: { id: string; can_skip: boolean } | null; next: { client: string } | null }[] };
+type Quadro = { left: { number: number; name: string; called_member_id: string | null; services: string; left_at: string }[]; open: boolean; accepting: boolean; done: number; tickets: Ticket[]; members: { id: string; on: boolean; serving: { id: string; client: string } | null; called: { id: string; can_skip: boolean } | null; next: { client: string } | null }[] };
 const abrir = (...m: string[]) => q("select queue_open($1, $2::uuid[])", [SALAO, m.length ? m : [P1, P2]]);
 const pegar = (n: number, o: { s?: string[]; m?: string | null; c?: string | null; tel?: string } = {}) =>
   v<Minha>("select public_queue_join($1, $2, $3, $4, $5::uuid[], $6, $7)", [SALAO, o.c === undefined ? CODIGO : o.c, `Pessoa${n} Sobrenome`, o.tel ?? fone(n), o.s ?? [CORTE], o.m ?? null, chave(n)]);
@@ -127,7 +128,7 @@ beforeAll(async () => {
   }
   await db.exec(`create table public.t_push (n serial, body jsonb);
     create function net.http_post(url text, headers jsonb, body jsonb) returns bigint language sql as $$ insert into public.t_push (body) values ($3); select 1::bigint $$;`);
-  const sql = readFileSync(DIR + ESTA, "utf8");
+  const sql = readFileSync(DIR + ESTA, "utf8") + readFileSync(DIR + DEPOIS, "utf8");
   await db.exec(sql);
   await db.exec(sql); // rodar duas vezes não pode quebrar nem trocar em dobro
   await db.exec(`
@@ -306,6 +307,28 @@ describe("chamar", () => {
     expect((await pegar(1)).number).toBe(3);
     await q("select queue_remove($1)", [(await quadro()).tickets[0].id]);
     expect(await ordem()).toEqual([3]);
+  });
+});
+
+describe("desistência no painel", () => {
+  it("mostra quem desistiu, do mais recente ao mais antigo, e quem já tinha sido chamada", async () => {
+    await abrir(P1);
+    await pegar(1); await pegar(2); await pegar(3);
+    expect((await quadro()).left).toEqual([]);
+    await chamar();
+    await q("select public_queue_leave($1, $2)", [SALAO, chave(1)]);
+    await q("select public_queue_leave($1, $2)", [SALAO, chave(3)]);
+    const b = await quadro();
+    expect(b.left.map((x) => [x.number, x.called_member_id])).toEqual([[3, null], [1, P1]]);
+    expect(b.left[1]).toMatchObject({ name: "Pessoa1 Sobrenome", services: "Corte" });
+    expect(b.members.find((m) => m.id === P1)!.called).toBeNull();
+    expect(await ordem()).toEqual([2]);
+  });
+  it("quem a equipe tirou não conta como desistência", async () => {
+    await abrir();
+    await pegar(1);
+    await q("select queue_remove($1)", [(await quadro()).tickets[0].id]);
+    expect((await quadro()).left).toEqual([]);
   });
 });
 

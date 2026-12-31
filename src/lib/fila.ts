@@ -72,6 +72,7 @@ export type SenhaFila = {
   booked_at: string | null;
   client: { id: string; name: string } | null;
 };
+export type Desistencia = { id: string; number: number; name: string; left_at: string; called_member_id: string | null; services: string };
 export type QuadroFila = {
   now: string;
   open: boolean;
@@ -82,6 +83,8 @@ export type QuadroFila = {
   gone: number;
   members: MembroFila[];
   tickets: SenhaFila[];
+  /** Quem desistiu hoje pelo celular, do mais recente para o mais antigo. */
+  left?: Desistencia[];
 };
 export type Chamada = { called: boolean; ticket_id: string; number: number; name: string; minutes?: number; next_at?: string; next_client?: string | null };
 export type TelaTV =
@@ -116,6 +119,10 @@ export function horaPrevista(estimado: string | null): string | null {
   const passo = 5 * 60_000;
   return formatTime(new Date(Math.ceil(Date.parse(estimado) / passo) * passo).toISOString());
 }
+
+/** Desistências que ainda merecem aviso: da última meia hora e não fechadas neste aparelho. */
+export const desistenciasNovas = (q: Pick<QuadroFila, "now" | "left">, vistas: string[]) =>
+  (q.left ?? []).filter((d) => !vistas.includes(d.id) && Date.parse(q.now) - Date.parse(d.left_at) < 30 * 60_000);
 
 export const pessoas = (n: number) => (n === 1 ? "1 pessoa" : `${n} pessoas`);
 
