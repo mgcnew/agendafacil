@@ -89,6 +89,8 @@ As regras e a situação de cada uma estão em [BILLING-ASAAS.md](BILLING-ASAAS.
 - **Avisos no painel, baixar os dados e pausa do agendamento online:** 30/12/2026, conferidos em produção
 - **Clube, pacotes na cobrança e vínculo da cliente:** 31/12/2026. O Clube está desligado em todos os salões; como
   ligar no piloto: [clube-v1.md](produto/clube-v1.md), seção 7
+- **Fila de senhas:** 31/12/2026. Ligada só na barbearia de demonstração; como ligar em outro salão e o que falta
+  conferir: [senhas-v1.md](produto/senhas-v1.md)
 - **E-mail de login e notificações:** testados. **WhatsApp:** entrega testada com um número de teste
 - **Backup:** todo dia às 3h30, guardado por 7 dias na VPS. A cópia para fora é o botão em `/admin` → Administração.
   Não inclui o `.env` nem a sessão do WhatsApp: guardar o `.env` no gerenciador de senhas. Se a VPS falhar, perde-se
@@ -112,8 +114,8 @@ As regras e a situação de cada uma estão em [BILLING-ASAAS.md](BILLING-ASAAS.
    docker exec -i supabase-db psql -X -1 -v ON_ERROR_STOP=1 -U postgres -d postgres < ../supabase/migrations/ARQUIVO.sql
    ```
 4. **Voltar atrás:** `docker tag zulan-app:antes-NOME zulan-app:local` e `./dc up -d --no-deps --wait app`. A última
-   versão anterior é `zulan-app:antes-clube`, que funciona com o banco atual; as funções do banco de antes do Clube
-   estão em `/opt/zulan/funcoes-antes-clube.sql`.
+   versão anterior é `zulan-app:antes-senhas`, que funciona com o banco atual; a estrutura do banco de antes da fila
+   está em `/opt/zulan/estrutura-antes-senhas.sql`.
 
 ## 5. Se algo sair do lugar
 
