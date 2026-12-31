@@ -13,6 +13,7 @@ import {
 } from "@/lib/salonSeo";
 import { BookingApp, type Catalogo } from "./BookingApp";
 import { SITE_URL } from "@/lib/siteUrl";
+import type { InfoFila } from "@/lib/fila";
 
 export const dynamic = "force-dynamic";
 
@@ -71,6 +72,17 @@ async function agendaAberta(salonId: string): Promise<boolean> {
   return (data as boolean | null) !== false;
 }
 
+/**
+ * Fila de senhas aberta agora? Então o link não marca para hoje (o banco também
+ * recusa). null = agenda normal.
+ */
+async function filaDeHoje(salonId: string): Promise<{ viaLink: boolean } | null> {
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("public_queue_info", { p_salon: salonId });
+  const info = data as unknown as InfoFila | null;
+  return info?.open ? { viaLink: !!info.via_link && !!info.accepting } : null;
+}
+
 export async function generateMetadata({
   params,
 }: {
@@ -115,7 +127,7 @@ export default async function SalonBookingPage({
   const { slug } = await params;
   const salon = await getSalon(slug);
   if (!salon) notFound();
-  const [catalogo, aberta] = await Promise.all([getCatalogo(salon.id), agendaAberta(salon.id)]);
+  const [catalogo, aberta, fila] = await Promise.all([getCatalogo(salon.id), agendaAberta(salon.id), filaDeHoje(salon.id)]);
 
   // Negócio local pro Google — só nos salões reais (demo não entra no índice).
   const jsonLd = salon.is_demo
@@ -142,7 +154,7 @@ export default async function SalonBookingPage({
       {salon.is_demo && <DemoBanner niche={salon.niche as string} />}
       <main>
         <h1 className="sr-only">{seoHeading(salon as unknown as PublicSalonSeo)}</h1>
-        <BookingApp salon={salon} catalogo={catalogo} aberta={aberta} />
+        <BookingApp salon={salon} catalogo={catalogo} aberta={aberta} fila={fila} />
       </main>
     </div>
   );

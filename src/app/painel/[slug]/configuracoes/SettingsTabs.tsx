@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { Button, Card, Input, Label } from "@/components/ui";
 import { Select } from "@/components/Select";
 import { Switch } from "@/components/Switch";
+import { LinkPainel as Link } from "@/components/LinkPainel";
 import { cn } from "@/lib/utils";
 import { COLOR_GROUPS, CHOOSABLE_NICHES, NICHE_DEFAULT_COLOR, BARBEARIA_DEFAULT_PREVIEW, type ColorTheme, type Niche } from "@/lib/themes";
 import type { Tables } from "@/lib/database.types";
@@ -1498,6 +1499,13 @@ function BookingPanel({
     rewards: recompensasDoBanco(salon.achievement_rewards),
     rewardDays: String(salon.achievement_reward_days ?? 90),
   });
+  const [fila, setFila] = useState<FilaState>({
+    enabled: salon.queue_enabled,
+    max: String(salon.queue_max),
+    ahead: String(salon.queue_notify_ahead),
+    tolerance: String(salon.queue_tolerance_min),
+    viaLink: salon.queue_via_link,
+  });
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1540,6 +1548,15 @@ function BookingPanel({
         achievements_off: conquistas.off,
         achievement_rewards: recompensasParaBanco(conquistas.rewards),
         achievement_reward_days: Math.min(365, Math.max(7, Number(conquistas.rewardDays) || 90)),
+        ...(salon.queue_available
+          ? {
+              queue_enabled: fila.enabled,
+              queue_max: entre(fila.max, 1, 200, 20),
+              queue_notify_ahead: entre(fila.ahead, 1, 10, 2),
+              queue_tolerance_min: entre(fila.tolerance, 1, 30, 5),
+              queue_via_link: fila.viaLink,
+            }
+          : {}),
       })
       .eq("id", salon.id);
     setSaving(false);
@@ -1595,12 +1612,68 @@ function BookingPanel({
       </Card>
       </div>
 
+      {salon.queue_available && <FilaCard value={fila} onChange={setFila} canEdit={canEdit} slug={salon.slug} ligada={salon.queue_enabled} />}
+
       <HomeServiceCard value={home} onChange={setHome} canEdit={canEdit} slug={salon.slug} />
 
       <ConquistasCard value={conquistas} onChange={setConquistas} canEdit={canEdit} salonId={salon.id} />
 
       {canEdit && <SaveBar onSave={save} saving={saving} saved={saved} error={error} />}
     </div>
+  );
+}
+
+type FilaState = { enabled: boolean; max: string; ahead: string; tolerance: string; viaLink: boolean };
+
+/** Texto do campo → número dentro do limite que o banco aceita. */
+function entre(s: string, min: number, max: number, padrao: number): number {
+  return Math.min(max, Math.max(min, Math.round(Number(s)) || padrao));
+}
+
+function FilaCard({ value, onChange, canEdit, slug, ligada }: {
+  value: FilaState; onChange: (v: FilaState) => void; canEdit: boolean; slug: string;
+  /** Já salvo como ligado: a página do cartaz existe. */
+  ligada: boolean;
+}) {
+  const campos = [
+    ["max", "Máximo de pessoas esperando"],
+    ["ahead", "Avisar quando faltarem (pessoas)"],
+    ["tolerance", "Tolerância depois de chamar (min)"],
+  ] as const;
+  return (
+    <Card className="p-6">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="font-display font-semibold flex items-center gap-2"><Ticket className="h-5 w-5 text-primary" /> Fila de senhas</h2>
+          <p className="text-sm text-muted-foreground mt-1">
+            Quem chega sem horário escaneia o QR, pega a senha e acompanha a vez pelo celular. Você abre a fila no dia que quiser, na página Fila.
+          </p>
+        </div>
+        <Switch checked={value.enabled} disabled={!canEdit} onChange={(enabled) => onChange({ ...value, enabled })} label="Usar fila de senhas" />
+      </div>
+      {value.enabled && (
+        <div className="mt-5 space-y-4">
+          <div className="grid gap-4 sm:grid-cols-3 sm:items-end">
+            {campos.map(([k, rotulo]) => (
+              <div key={k} className="space-y-1.5">
+                <Label htmlFor={`fila-${k}`}>{rotulo}</Label>
+                <Input id={`fila-${k}`} inputMode="numeric" disabled={!canEdit} value={value[k]} onChange={(e) => onChange({ ...value, [k]: e.target.value.replace(/\D/g, "").slice(0, 3) })} />
+              </div>
+            ))}
+          </div>
+          <div className="flex items-start gap-3">
+            <Switch checked={value.viaLink} disabled={!canEdit} onChange={(viaLink) => onChange({ ...value, viaLink })} label="Pegar senha também pelo link" className="mt-0.5" />
+            <div>
+              <p className="text-sm font-medium">Pegar senha também pelo link</p>
+              <p className="text-xs text-muted-foreground mt-0.5">Desligado, só pega senha quem escaneia o QR no salão. Ligado, dá para entrar na fila de casa, e mais gente pode não aparecer.</p>
+            </div>
+          </div>
+          {ligada
+            ? <Link href={`/painel/${slug}/fila/cartaz`} className="inline-block text-sm font-medium text-primary hover:underline">Imprimir o cartaz com o QR →</Link>
+            : <p className="text-xs text-muted-foreground">Salve para liberar a página Fila e o cartaz com o QR.</p>}
+        </div>
+      )}
+    </Card>
   );
 }
 

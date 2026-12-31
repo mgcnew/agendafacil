@@ -9,8 +9,9 @@ import { createClient } from "@/lib/supabase/server";
 import { carregarUma, exigir } from "@/lib/supabase/consulta";
 import { formatBRL, formatTime, formatDate, startOfTodayBR, startOfTomorrowBR, currentMonthBR, monthRangeBR } from "@/lib/utils";
 import { selosDoPeriodo, seloCobertura } from "@/lib/clube";
+import { usaFila } from "@/lib/fila";
 import { daysUntil } from "@/lib/signals/rules";
-import { CalendarDots, Wallet, Package, UserCheck, CaretRight, Cake, Plus, CheckCircle, Clock, ArrowSquareOut } from "@phosphor-icons/react/dist/ssr";
+import { CalendarDots, Wallet, Package, UserCheck, CaretRight, Cake, Plus, CheckCircle, Clock, ArrowSquareOut, Ticket } from "@phosphor-icons/react/dist/ssr";
 import { DemoTrialModal } from "./DemoTrialModal";
 import { TodayAgenda, type AgendaItem, type AgendaAnamnesis, type AgendaPhoto } from "./TodayAgenda";
 import { type BirthdayClient } from "./BirthdayCard";
@@ -54,7 +55,7 @@ export default async function DashboardPage({
   const [
     { data: todayAppts }, { data: profile }, { data: activePkgs },
     { data: reactRaw }, { data: bdayRaw }, { data: tomorrowAppts },
-    { data: notifRaw }, { data: unseenRaw }, access, perms, onboarding, selos,
+    { data: notifRaw }, { data: unseenRaw }, access, perms, onboarding, selos, { data: naFila },
   ] =
     await Promise.all([
       // Só a agenda do dia derruba a página se falhar: "0 atendimentos" por
@@ -62,7 +63,7 @@ export default async function DashboardPage({
       carregarUma(
         supabase
           .from("appointments")
-          .select("id, starts_at, status, total_price, covered_amount, member_id, client_id, inspiration_gallery_ids, clients(full_name, alert_summary, photo_url), salon_members(display_name), appointment_services(name, price, duration_min)")
+          .select("id, starts_at, status, total_price, covered_amount, started_at, member_id, client_id, inspiration_gallery_ids, clients(full_name, alert_summary, photo_url), salon_members(display_name), appointment_services(name, price, duration_min)")
           .eq("salon_id", salonId)
           .gte("starts_at", startDay)
           .lt("starts_at", endDay)
@@ -114,6 +115,16 @@ export default async function DashboardPage({
           ])
         : Promise.resolve(null),
       selosDoPeriodo(supabase, salonId, startDay, endDay),
+      // Quem espera na fila aberta de hoje (a RLS esconde de quem não pode ver).
+      usaFila(membership.salons)
+        ? supabase
+            .from("queue_tickets")
+            .select("id, queue_days!inner(day, closed_at)")
+            .eq("salon_id", salonId)
+            .eq("state", "waiting")
+            .eq("queue_days.day", new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }))
+            .is("queue_days.closed_at", null)
+        : Promise.resolve({ data: null }),
     ]);
 
   const reactCount = Array.isArray(reactRaw) ? (reactRaw as unknown[]).length : 0;
@@ -237,6 +248,7 @@ export default async function DashboardPage({
       inspiration,
       prof: (a.salon_members as { display_name?: string } | null)?.display_name ?? "",
       status: a.status,
+      comecou: !!a.started_at,
       price: Number(a.total_price),
       selo: seloCobertura(selos.get(a.id)),
       services: svcs.map((s) => ({ name: s.name, price: Number(s.price), duration: s.duration_min })),
@@ -294,7 +306,15 @@ export default async function DashboardPage({
       : null;
 
   type Todo = { key: string; icon: typeof Clock; text: string; hint?: string; href: string; cta: string; external?: boolean; urgent?: boolean };
+  const esperando = naFila?.length ?? 0;
   const todos: Todo[] = [
+    ...(esperando > 0 && planAllowsHref(access?.effective_plan ?? "pro", "/fila")
+      ? [{
+          key: "fila", icon: Ticket, urgent: true,
+          text: `Fila: ${esperando} esperando`,
+          href: `/painel/${slug}/fila`, cta: "Chamar próximo",
+        }]
+      : []),
     ...(overdueCount > 0
       ? [{
           key: "baixa", icon: Clock, urgent: true,
@@ -473,7 +493,7 @@ export default async function DashboardPage({
               </div>
             </div>
           ) : (
-            <TodayAgenda items={agendaItems} salonId={salonId} slug={slug} niche={membership.salons.niche} />
+            <TodayAgenda items={agendaItems} salonId={salonId} slug={slug} niche={membership.salons.niche} fila={usaFila(membership.salons)} />
           )}
         </section>
 

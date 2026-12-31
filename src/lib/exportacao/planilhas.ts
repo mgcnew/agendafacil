@@ -31,6 +31,9 @@ export type DadosDoSalao = {
   club_cycles: Tables<"club_cycles">[];
   club_cycle_items: Tables<"club_cycle_items">[];
   club_usages: Tables<"club_usages">[];
+  queue_days: Tables<"queue_days">[];
+  queue_tickets: Tables<"queue_tickets">[];
+  queue_ticket_services: Tables<"queue_ticket_services">[];
   client_anamnesis: Tables<"client_anamnesis">[];
   client_allergies: Tables<"client_allergies">[];
   client_service_notes: Tables<"client_service_notes">[];
@@ -58,6 +61,7 @@ const pagamento = de({
   split: "Dividido", saldo: "Saldo da cliente", sinal: "Sinal", clube: "Clube", pacote: "Pacote",
 });
 const uso = de({ service: "Atendimento", no_show: "Falta", late_cancel: "Cancelamento em cima da hora" });
+const senha = de({ waiting: "Esperando", called: "Chamada", serving: "Em atendimento", done: "Atendida", left: "Desistiu", no_show: "Não apareceu", removed: "Encerrada" });
 const pacote = de({ active: "Ativo", completed: "Concluído", expired: "Vencido", cancelled: "Cancelado" });
 const cargo = de({ owner: "Dono", manager: "Gerente", professional: "Profissional", receptionist: "Recepção" });
 const saldo = de({
@@ -110,6 +114,8 @@ export function montarPlanilhas(d: DadosDoSalao): Planilha[] {
   const assinaturas = new Map(d.club_subscriptions.map((s) => [s.id, s]));
   const meses = new Map(d.club_cycles.map((c) => [c.id, c]));
   const itensDoMes = new Map(d.club_cycle_items.map((i) => [i.id, i]));
+  const diasDaFila = new Map(d.queue_days.map((q) => [q.id, q.day]));
+  const servicosDaSenha = agrupa(d.queue_ticket_services, (s) => s.ticket_id);
   const saldoDe = agrupa(d.client_credit_entries, (e) => e.client_id);
 
   const nome = (id: string | null) => (id ? (clientes.get(id)?.full_name ?? "") : "");
@@ -179,6 +185,15 @@ export function montarPlanilhas(d: DadosDoSalao): Planilha[] {
           soData(u.used_on), nome((mes && assinaturas.get(mes.subscription_id)?.client_id) ?? null), mes?.plan_name, item?.name, uso(u.reason), !!u.reverted_at,
         ];
       }),
+    ),
+    planilha(
+      "fila-de-senhas",
+      ["Dia", "Senha", "Nome", "Telefone", "Serviços", "Profissional", "Chegou", "Chamada", "Começou", "Terminou", "Situação"],
+      porData(d.queue_tickets, (t) => t.created_at).map((t) => [
+        soData(diasDaFila.get(t.day_id) ?? null), t.number, t.name, t.phone,
+        [...(servicosDaSenha.get(t.id) ?? [])].sort((a, b) => a.position - b.position).map((s) => s.name).join(" + "),
+        prof(t.called_member_id ?? t.member_id), hora(t.created_at), hora(t.called_at), hora(t.started_at), hora(t.ended_at), senha(t.state),
+      ]),
     ),
     planilha(
       "saldo-das-clientes",

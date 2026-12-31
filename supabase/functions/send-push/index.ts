@@ -49,6 +49,51 @@ async function getAccessToken(sa: ServiceAccount): Promise<string> {
   return data.access_token as string;
 }
 
+async function enviar(
+  sa: ServiceAccount,
+  accessToken: string,
+  token: string,
+  title: string,
+  body: string,
+  link: string,
+  webpush: Record<string, unknown> = {},
+): Promise<"ok" | "vencido" | "falhou"> {
+  const res = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify({
+      message: { token, notification: { title, body }, webpush: { ...webpush, fcm_options: { link } } },
+    }),
+  });
+  if (res.ok) return "ok";
+  const errText = await res.text();
+  return res.status === 404 || errText.includes("UNREGISTERED") || errText.includes("NOT_FOUND") ? "vencido" : "falhou";
+}
+
+const json = (dados: unknown) =>
+  new Response(JSON.stringify(dados), { headers: { "Content-Type": "application/json" } });
+
+// Fila de senhas: um aviso para um aparelho só, o da cliente. Texto, destino e
+// token vêm de `queue_notice`, que devolve vazio se a senha já andou.
+async function avisarSenha(ticket: unknown, kind: unknown): Promise<Response> {
+  if (typeof ticket !== "string" || (kind !== "near" && kind !== "called")) {
+    return new Response("bad_request", { status: 400 });
+  }
+  const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const { data } = await supabase.rpc("queue_notice", { p_ticket: ticket, p_kind: kind });
+  const aviso = data as { token: string; title: string; body: string; link: string } | null;
+  if (!aviso) return json({ sent: 0, reason: "senha_andou" });
+  const saJson = Deno.env.get("FIREBASE_SERVICE_ACCOUNT_JSON");
+  if (!saJson) return new Response("missing_service_account", { status: 500 });
+  const sa: ServiceAccount = JSON.parse(saJson);
+  // Aviso de vez que chega meia hora depois só atrapalha: vale 10 minutos.
+  const r = await enviar(sa, await getAccessToken(sa), aviso.token, aviso.title, aviso.body, aviso.link, {
+    headers: { TTL: "600", Urgency: "high" },
+  });
+  if (r === "vencido") await supabase.from("queue_push").delete().eq("ticket_id", ticket);
+  return json({ sent: r === "ok" ? 1 : 0 });
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("method_not_allowed", { status: 405 });
 
@@ -57,7 +102,8 @@ Deno.serve(async (req) => {
     return new Response("forbidden", { status: 401 });
   }
 
-  const { event, appointment_id, salon_id, profile_id } = await req.json();
+  const { event, appointment_id, salon_id, profile_id, ticket_id, kind } = await req.json();
+  if (event === "queue") return avisarSenha(ticket_id, kind);
   if (!event || !appointment_id || !salon_id) {
     return new Response("bad_request", { status: 400 });
   }
@@ -123,31 +169,9 @@ Deno.serve(async (req) => {
   const staleIds: string[] = [];
 
   for (const row of tokenRows) {
-    const res = await fetch(
-      `https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({
-          message: {
-            token: row.token,
-            notification: { title, body },
-            webpush: { fcm_options: { link: "/painel" } },
-          },
-        }),
-      },
-    );
-    if (res.ok) {
-      sent++;
-    } else {
-      const errText = await res.text();
-      if (res.status === 404 || errText.includes("UNREGISTERED") || errText.includes("NOT_FOUND")) {
-        staleIds.push(row.id);
-      }
-    }
+    const r = await enviar(sa, accessToken, row.token, title, body, "/painel");
+    if (r === "ok") sent++;
+    else if (r === "vencido") staleIds.push(row.id);
   }
 
   if (staleIds.length > 0) {

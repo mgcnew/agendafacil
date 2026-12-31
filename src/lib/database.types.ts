@@ -337,6 +337,9 @@ export type Database = {
       }
       appointments: {
         Row: {
+          arrived_at: string | null
+          finished_at: string | null
+          started_at: string | null
           covered_amount: number
           client_id: string | null
           created_at: string
@@ -362,6 +365,9 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          arrived_at?: string | null
+          finished_at?: string | null
+          started_at?: string | null
           covered_amount?: number
           client_id?: string | null
           created_at?: string
@@ -387,6 +393,9 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          arrived_at?: string | null
+          finished_at?: string | null
+          started_at?: string | null
           covered_amount?: number
           client_id?: string | null
           created_at?: string
@@ -2344,6 +2353,163 @@ export type Database = {
           },
         ]
       }
+      queue_days: {
+        Row: {
+          accepting: boolean
+          closed_at: string | null
+          day: string
+          id: string
+          last_number: number
+          opened_at: string
+          opened_by: string | null
+          salon_id: string
+        }
+        Insert: {
+          accepting?: boolean
+          closed_at?: string | null
+          day?: string
+          id?: string
+          last_number?: number
+          opened_at?: string
+          opened_by?: string | null
+          salon_id?: string
+        }
+        Update: {
+          accepting?: boolean
+          closed_at?: string | null
+          day?: string
+          id?: string
+          last_number?: number
+          opened_at?: string
+          opened_by?: string | null
+          salon_id?: string
+        }
+        Relationships: []
+      }
+      queue_ticket_services: {
+        Row: {
+          id: string
+          minutes: number
+          name: string
+          position: number
+          salon_id: string
+          service_id: string | null
+          ticket_id: string
+        }
+        Insert: {
+          id?: string
+          minutes?: number
+          name?: string
+          position?: number
+          salon_id?: string
+          service_id?: string | null
+          ticket_id?: string
+        }
+        Update: {
+          id?: string
+          minutes?: number
+          name?: string
+          position?: number
+          salon_id?: string
+          service_id?: string | null
+          ticket_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "queue_ticket_services_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: false
+            referencedRelation: "queue_tickets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      queue_tickets: {
+        Row: {
+          appointment_id: string | null
+          called_at: string | null
+          called_member_id: string | null
+          calls: number
+          created_at: string
+          day_id: string
+          device_token_hash: string | null
+          ended_at: string | null
+          id: string
+          last_called_at: string | null
+          member_id: string | null
+          minutes: number
+          name: string
+          notified_at: string | null
+          number: number
+          on_my_way_at: string | null
+          phone: string | null
+          salon_id: string
+          skips: number
+          sort: number
+          source: string
+          started_at: string | null
+          state: string
+        }
+        Insert: {
+          appointment_id?: string | null
+          called_at?: string | null
+          called_member_id?: string | null
+          calls?: number
+          created_at?: string
+          day_id?: string
+          device_token_hash?: string | null
+          ended_at?: string | null
+          id?: string
+          last_called_at?: string | null
+          member_id?: string | null
+          minutes?: number
+          name?: string
+          notified_at?: string | null
+          number?: number
+          on_my_way_at?: string | null
+          phone?: string | null
+          salon_id?: string
+          skips?: number
+          sort?: number
+          source?: string
+          started_at?: string | null
+          state?: string
+        }
+        Update: {
+          appointment_id?: string | null
+          called_at?: string | null
+          called_member_id?: string | null
+          calls?: number
+          created_at?: string
+          day_id?: string
+          device_token_hash?: string | null
+          ended_at?: string | null
+          id?: string
+          last_called_at?: string | null
+          member_id?: string | null
+          minutes?: number
+          name?: string
+          notified_at?: string | null
+          number?: number
+          on_my_way_at?: string | null
+          phone?: string | null
+          salon_id?: string
+          skips?: number
+          sort?: number
+          source?: string
+          started_at?: string | null
+          state?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "queue_tickets_day_id_fkey"
+            columns: ["day_id"]
+            isOneToOne: false
+            referencedRelation: "queue_days"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       role_permissions: {
         Row: {
           allowed: boolean
@@ -2704,6 +2870,13 @@ export type Database = {
       }
       salons: {
         Row: {
+          queue_available: boolean
+          queue_code: string
+          queue_enabled: boolean
+          queue_max: number
+          queue_notify_ahead: number
+          queue_tolerance_min: number
+          queue_via_link: boolean
           club_enabled: boolean
           address: string | null
           address_visibility: string
@@ -2754,6 +2927,13 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          queue_available?: boolean
+          queue_code?: string
+          queue_enabled?: boolean
+          queue_max?: number
+          queue_notify_ahead?: number
+          queue_tolerance_min?: number
+          queue_via_link?: boolean
           club_enabled?: boolean
           address?: string | null
           address_visibility?: string
@@ -2804,6 +2984,13 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          queue_available?: boolean
+          queue_code?: string
+          queue_enabled?: boolean
+          queue_max?: number
+          queue_notify_ahead?: number
+          queue_tolerance_min?: number
+          queue_via_link?: boolean
           club_enabled?: boolean
           address?: string | null
           address_visibility?: string
@@ -4337,6 +4524,24 @@ export type Database = {
         Args: { p_min_days?: number; p_salon: string }
         Returns: Json
       }
+      public_queue_info: { Args: { p_salon: string; p_code?: string | null; p_services?: string[]; p_member?: string | null }; Returns: Json }
+      public_queue_join: { Args: { p_salon: string; p_code: string | null; p_name: string; p_phone: string; p_services: string[]; p_member: string | null; p_device: string | null }; Returns: Json }
+      public_queue_leave: { Args: { p_salon: string; p_device: string }; Returns: undefined }
+      public_queue_mine: { Args: { p_salon: string; p_device: string }; Returns: Json | null }
+      public_queue_on_my_way: { Args: { p_salon: string; p_device: string }; Returns: undefined }
+      public_queue_push: { Args: { p_salon: string; p_device: string; p_token: string }; Returns: undefined }
+      queue_add: { Args: { p_salon: string; p_name: string; p_phone: string | null; p_services: string[]; p_member?: string | null }; Returns: number }
+      queue_board: { Args: { p_salon: string }; Returns: Json }
+      queue_call_next: { Args: { p_salon: string; p_member: string; p_ticket?: string | null; p_force?: boolean }; Returns: Json }
+      queue_close: { Args: { p_salon: string; p_dismiss?: boolean }; Returns: undefined }
+      queue_member_set: { Args: { p_salon: string; p_member: string; p_on: boolean }; Returns: undefined }
+      queue_new_code: { Args: { p_salon: string }; Returns: string }
+      queue_open: { Args: { p_salon: string; p_members: string[] }; Returns: undefined }
+      queue_recall: { Args: { p_ticket: string }; Returns: undefined }
+      queue_remove: { Args: { p_ticket: string }; Returns: undefined }
+      queue_skip: { Args: { p_ticket: string }; Returns: string }
+      queue_start: { Args: { p_ticket: string; p_client?: string | null; p_new_client?: boolean }; Returns: string }
+      queue_tv: { Args: { p_salon: string }; Returns: Json }
       reset_demo_salon: { Args: { p_salon: string }; Returns: undefined }
       reverse_cash_transaction: { Args: { p_tx: string }; Returns: Json }
       revoke_invite: { Args: { p_id: string }; Returns: undefined }

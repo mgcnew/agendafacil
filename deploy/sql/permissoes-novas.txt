@@ -81,3 +81,54 @@ tabela club_usages rls=true anon= authenticated=r service_role=rawd
 funcao _exige_agenda_online(uuid) definer=true dono=postgres anon=false authenticated=false service_role=true
 funcao _plano_vigente(salon_subscriptions) definer=false dono=postgres anon=false authenticated=false service_role=true
 funcao public_booking_open(uuid) definer=true dono=postgres anon=true authenticated=true service_role=true
+# 20270102_fila_de_senhas.sql:
+funcao _queue_ahead(uuid) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao _queue_blocks(uuid,timestamp with time zone) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao _queue_booked(uuid) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao _queue_called(uuid) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao _queue_closing(uuid,uuid) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao _queue_current(uuid) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao _queue_does(uuid,uuid[]) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao _queue_end(uuid,text) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao _queue_forecast(uuid,integer,uuid[],uuid) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao _queue_gap(uuid,uuid,timestamp with time zone,integer) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao _queue_guard(uuid,uuid) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao _queue_insert(queue_days,text,text,uuid[],uuid,text,text) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao _queue_lock(uuid) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao _queue_moved(uuid) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao _queue_of_device(uuid,text) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao _queue_ready(uuid) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao _queue_send(uuid,text) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao _queue_services(uuid) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao _queue_today(uuid) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao appointments_queue_sync() definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao appointments_real_times() definer=false dono=postgres anon=false authenticated=false service_role=true
+funcao clients_forget_queue() definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao public_queue_info(uuid,text,uuid[],uuid) definer=true dono=postgres anon=true authenticated=true service_role=true
+funcao public_queue_join(uuid,text,text,text,uuid[],uuid,text) definer=true dono=postgres anon=true authenticated=true service_role=true
+funcao public_queue_leave(uuid,text) definer=true dono=postgres anon=true authenticated=true service_role=true
+funcao public_queue_mine(uuid,text) definer=true dono=postgres anon=true authenticated=true service_role=true
+funcao public_queue_on_my_way(uuid,text) definer=true dono=postgres anon=true authenticated=true service_role=true
+funcao public_queue_push(uuid,text,text) definer=true dono=postgres anon=true authenticated=true service_role=true
+funcao queue_add(uuid,text,text,uuid[],uuid) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao queue_board(uuid) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao queue_call_next(uuid,uuid,uuid,boolean) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao queue_close(uuid,boolean) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao queue_member_set(uuid,uuid,boolean) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao queue_new_code(uuid) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao queue_notice(uuid,text) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao queue_open(uuid,uuid[]) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao queue_recall(uuid) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao queue_remove(uuid) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao queue_skip(uuid) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao queue_start(uuid,uuid,boolean) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao queue_tv(uuid) definer=true dono=postgres anon=false authenticated=true service_role=true
+politica public.queue_days queue_days_select SELECT {authenticated} 024a3e46c0bf06b5a4cd4dc0116ec3db
+politica public.queue_members queue_members_select SELECT {authenticated} 024a3e46c0bf06b5a4cd4dc0116ec3db
+politica public.queue_ticket_services queue_ticket_services_select SELECT {authenticated} 024a3e46c0bf06b5a4cd4dc0116ec3db
+politica public.queue_tickets queue_tickets_select SELECT {authenticated} 024a3e46c0bf06b5a4cd4dc0116ec3db
+tabela queue_days rls=true anon= authenticated=r service_role=rawd
+tabela queue_members rls=true anon= authenticated=r service_role=rawd
+tabela queue_push rls=true anon= authenticated= service_role=rawd
+tabela queue_ticket_services rls=true anon= authenticated=r service_role=rawd
+tabela queue_tickets rls=true anon= authenticated=r service_role=rawd

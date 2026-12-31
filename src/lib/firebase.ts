@@ -26,10 +26,10 @@ async function getMessagingInstance(): Promise<Messaging | null> {
 export type PushPermissionResult = "granted" | "denied" | "unsupported";
 
 /**
- * Pede permissão de notificação, reaproveita o service worker do PWA (não
- * registra um segundo) e grava o token do dispositivo em push_subscriptions.
+ * Pede permissão e devolve o endereço deste aparelho. Reaproveita o service
+ * worker do PWA (não registra um segundo).
  */
-export async function requestPushPermission(salonId: string): Promise<PushPermissionResult> {
+async function tokenDoAparelho(): Promise<{ token: string } | "denied" | "unsupported"> {
   if (typeof window === "undefined" || !("serviceWorker" in navigator)) return "unsupported";
 
   const messaging = await getMessagingInstance();
@@ -43,7 +43,28 @@ export async function requestPushPermission(salonId: string): Promise<PushPermis
     vapidKey: process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY,
     serviceWorkerRegistration: registration,
   });
-  if (!token) return "denied";
+  return token ? { token } : "denied";
+}
+
+/** Notificação na fila de senhas: vale só para aquela senha, sem conta. */
+export async function pedirAvisoDaFila(salonId: string, aparelho: string): Promise<PushPermissionResult> {
+  const r = await tokenDoAparelho();
+  if (typeof r === "string") return r;
+  const { error } = await createClient().rpc("public_queue_push", { p_salon: salonId, p_device: aparelho, p_token: r.token });
+  if (error) throw error;
+  return "granted";
+}
+
+/** O navegador recebe notificação? (Safari do iPhone fora da tela de início, não.) */
+export async function aceitaAviso(): Promise<boolean> {
+  return typeof window !== "undefined" && "serviceWorker" in navigator && "Notification" in window && (await isSupported());
+}
+
+/** Pede permissão e grava o aparelho da pessoa logada em push_subscriptions. */
+export async function requestPushPermission(salonId: string): Promise<PushPermissionResult> {
+  const r = await tokenDoAparelho();
+  if (typeof r === "string") return r;
+  const { token } = r;
 
   const supabase = createClient();
   const { data: { user } } = await supabase.auth.getUser();

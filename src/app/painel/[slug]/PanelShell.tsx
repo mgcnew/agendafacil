@@ -32,6 +32,7 @@ import {
   Megaphone,
   Images,
   ArrowCounterClockwise,
+  Ticket,
   DotsThree,
   X,
   SignOut,
@@ -70,6 +71,7 @@ const ICONS = {
   Megaphone,
   Images,
   Recover: ArrowCounterClockwise,
+  Ticket,
 } as const;
 
 /** Troca mais rápida que isto não mostra esqueleto: ele só piscaria. */

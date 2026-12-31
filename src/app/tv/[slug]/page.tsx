@@ -3,6 +3,8 @@ import { getMembershipBySlug } from "@/lib/salon";
 import { createClient } from "@/lib/supabase/server";
 import { carregarUma } from "@/lib/supabase/consulta";
 import { startOfTodayBR, startOfTomorrowBR, formatTime } from "@/lib/utils";
+import { SITE_URL } from "@/lib/siteUrl";
+import { usaFila, type TelaTV } from "@/lib/fila";
 import { AgendaTV, type TVItem } from "./AgendaTV";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +21,8 @@ export default async function AgendaTVPage({
   const salonId = membership.salon_id;
   const supabase = await createClient();
 
-  const { data: todayAppts } = await carregarUma(
+  const comFila = usaFila(membership.salons);
+  const [{ data: todayAppts }, { data: tela }] = await Promise.all([carregarUma(
     supabase
       .from("appointments")
       .select("id, starts_at, status, clients(full_name), salon_members(display_name), appointment_services(name)")
@@ -27,7 +30,7 @@ export default async function AgendaTVPage({
       .gte("starts_at", startOfTodayBR())
       .lt("starts_at", startOfTomorrowBR())
       .order("starts_at"),
-  );
+  ), comFila ? supabase.rpc("queue_tv", { p_salon: salonId }) : Promise.resolve({ data: null })]);
 
   const items: TVItem[] = (todayAppts ?? []).map((a) => {
     const svcs = (a.appointment_services as { name: string }[] | null) ?? [];
@@ -50,7 +53,8 @@ export default async function AgendaTVPage({
 
   return (
     <div data-niche={niche} data-color={colorAttr} className="min-h-screen bg-background text-foreground">
-      <AgendaTV items={items} salonName={membership.salons.name} />
+      <AgendaTV items={items} salonName={membership.salons.name}
+        fila={comFila ? { salonId, slug, origem: SITE_URL, inicial: (tela as unknown as TelaTV | null) ?? { open: false } } : null} />
     </div>
   );
 }

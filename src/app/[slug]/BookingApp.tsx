@@ -4,12 +4,14 @@ import { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { carregar, carregarUma } from "@/lib/supabase/consulta";
+import Link from "next/link";
 import NextImage from "next/image";
 import { Button, Card, Input, Label, Select, Textarea } from "@/components/ui";
 import { AnimatePresence } from "framer-motion";
 import { MotionModal } from "@/components/MotionModal";
 import { SocialLinksRow } from "@/components/SocialLinksRow";
 import { HomeAddressForm, ENDERECO_VAZIO, enderecoCompleto, type Endereco } from "./HomeAddressForm";
+import { deviceToken } from "@/lib/aparelho";
 import { homeServiceFee, regraTarifa } from "@/lib/homeService";
 import { maskBrPhone, toStoredPhone } from "@/lib/whatsapp/phone";
 import { Calendar } from "@/components/Calendar";
@@ -171,27 +173,6 @@ const STATUS_LABEL: Record<string, string> = {
  * cara de válido. Cadastro assim NUNCA recebe mensagem — e ninguém percebe,
  * porque a fila descarta antes de a mensagem existir.
  */
-/**
- * Chave deste aparelho para "Meus agendamentos", cancelar, endereço salvo e
- * ficha. O banco não aceita mais o telefone como prova: celular não é segredo,
- * e com ele qualquer um via e cancelava os horários de outra pessoa. Cada
- * agendamento feito aqui é ligado a esta chave logo depois de criado
- * (public_claim_appointment); em outro aparelho, ele não aparece.
- */
-function deviceToken(slug: string, criar: boolean): string | null {
-  const k = `zl_device_${slug}`;
-  try {
-    let t = localStorage.getItem(k);
-    if (!t && criar) {
-      t = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
-      localStorage.setItem(k, t);
-    }
-    return t;
-  } catch {
-    return null;
-  }
-}
-
 function toE164(raw: string): string {
   return toStoredPhone(raw) ?? "";
 }
@@ -224,7 +205,11 @@ type SinalPago = { appointment_id: string; amount: number; cancel_hours: number 
 const mapaDescontos = (rows: Desconto[]): Record<string, number> =>
   Object.fromEntries(rows.map((r) => [r.service_id, Number(r.discount_percent)]));
 
-export function BookingApp({ salon, catalogo, aberta }: { salon: Salon; catalogo: Catalogo | null; aberta: boolean }) {
+/** Fila de senhas aberta: hoje é por ordem de chegada; os outros dias, normais. */
+type FilaHoje = { viaLink: boolean } | null;
+const FILA_ABERTA = "Hoje o atendimento é por ordem de chegada, com senha. Escolha outro dia.";
+
+export function BookingApp({ salon, catalogo, aberta, fila }: { salon: Salon; catalogo: Catalogo | null; aberta: boolean; fila: FilaHoje }) {
   const supabase = useMemo(() => createClient(), []);
   const [step, setStep] = useState<Step>(aberta ? "services" : "paused");
   const searchParams = useSearchParams();
@@ -517,6 +502,7 @@ export function BookingApp({ salon, catalogo, aberta }: { salon: Salon; catalogo
   const slotCache = useRef(new Map<string, Promise<DiaSlots>>());
   const proKey = anyPro ? `any:${eligiblePros.map((p) => p.id).join(",")}` : pro?.id ?? "";
   const fetchDay = useCallback((d: string): Promise<DiaSlots> => {
+    if (fila && d === todayLocal()) return Promise.resolve({ slots: [], map: {} });
     const key = `${proKey}|${totalDuration}|${d}`;
     const hit = slotCache.current.get(key);
     if (hit) return hit;
@@ -542,7 +528,7 @@ export function BookingApp({ salon, catalogo, aberta }: { salon: Salon; catalogo
     run.catch(() => slotCache.current.delete(key));
     slotCache.current.set(key, run);
     return run;
-  }, [supabase, salon.id, proKey, totalDuration, anyPro, eligiblePros, pro]);
+  }, [supabase, salon.id, proKey, totalDuration, anyPro, eligiblePros, pro, fila]);
 
   // Disponibilidade dos dias da faixa (quantos horários cada um tem) e o
   // próximo dia com vaga a partir do escolhido.
@@ -999,6 +985,8 @@ export function BookingApp({ salon, catalogo, aberta }: { salon: Salon; catalogo
       setBookErr(
         m.includes("slot_taken")
           ? "Esse horário acabou de ser reservado. Escolha outro."
+          : m.includes("fila_aberta")
+          ? FILA_ABERTA
           : m.includes("agenda_pausada")
           ? AGENDA_PAUSADA
           : m.includes("telefone_invalido")
@@ -1718,7 +1706,14 @@ export function BookingApp({ salon, catalogo, aberta }: { salon: Salon; catalogo
             </Card>
           ) : slots.length === 0 ? (
             <Card className="p-6 text-center text-sm text-muted-foreground space-y-3">
-              <p>Sem horários livres nesse dia.</p>
+              {fila && date === todayLocal() ? (
+                <div className="space-y-2">
+                  <p className="font-medium text-foreground">Hoje o atendimento é por ordem de chegada, com senha.</p>
+                  {fila.viaLink
+                    ? <Link href={`/${salon.slug}/senha`} className="inline-block font-semibold text-primary underline underline-offset-2">Pegar minha senha</Link>
+                    : <p>Chegando aqui, aponte a câmera para o QR e pegue a sua.</p>}
+                </div>
+              ) : <p>Sem horários livres nesse dia.</p>}
               {/* Antes era "ver próximo dia", um dia por toque — e o próximo
                   podia estar fechado também. Agora vai direto ao primeiro
                   dia que tem vaga. */}
@@ -1734,13 +1729,13 @@ export function BookingApp({ salon, catalogo, aberta }: { salon: Salon; catalogo
                   <CaretRight aria-hidden className="h-4 w-4" />
                 </Button>
               )}
-              <div className="pt-2 border-t border-border">
+              {!(fila && date === todayLocal()) && <div className="pt-2 border-t border-border">
                 <p className="text-xs mb-2">Quer esse dia mesmo assim? Entre na lista de espera — avisamos a equipe se abrir um horário.</p>
                 <Button variant="outline" size="sm" onClick={goWaitlist} disabled={joiningWaitlist}>
                   {joiningWaitlist && <CircleNotch className="h-4 w-4 animate-spin" />} Entrar na lista de espera
                 </Button>
                 {waitlistErr && <p className="text-xs text-red-600 mt-2">{waitlistErr}</p>}
-              </div>
+              </div>}
             </Card>
           ) : (
             <SlotGrid
@@ -2151,6 +2146,7 @@ export function BookingApp({ salon, catalogo, aberta }: { salon: Salon; catalogo
             appt={remarcando}
             salonId={salon.id}
             deviceKey={deviceToken(salon.slug, false)}
+            fila={fila}
             onClose={fecharRemarcar}
             onDone={remarcado}
           />
@@ -2650,6 +2646,7 @@ function MineDrawer({
  * agendamento — sem isso, trocar 14:00 por 14:30 aparecia como "ocupado".
  */
 const REMARCAR_ERROS: Record<string, string> = {
+  fila_aberta: FILA_ABERTA,
   agenda_pausada: "O agendamento online está pausado. Para remarcar, fale com o salão.",
   slot_taken: "Esse horário acabou de ser ocupado. Escolha outro.",
   client_busy: "Você já tem outro horário marcado nesse momento.",
@@ -2664,6 +2661,7 @@ function RescheduleModal({
   appt,
   salonId,
   deviceKey,
+  fila,
   onClose,
   onDone,
 }: {
@@ -2671,6 +2669,7 @@ function RescheduleModal({
   salonId: string;
   /** chave do aparelho (cliente sem conta); null com conta logada */
   deviceKey: string | null;
+  fila: FilaHoje;
   onClose: () => void;
   onDone: (novoInicio: string) => void;
 }) {
@@ -2702,6 +2701,7 @@ function RescheduleModal({
 
   const fetchDay = useCallback(
     async (d: string): Promise<string[]> => {
+      if (fila && d === todayLocal()) return [];
       const { data, error } = await supabase.rpc("get_availability", {
         p_salon: salonId,
         p_member: appt.member_id,
@@ -2713,7 +2713,7 @@ function RescheduleModal({
       // O horário atual não é "outro horário".
       return ((data as string[]) ?? []).filter((s) => new Date(s).getTime() !== atualMs);
     },
-    [supabase, salonId, appt.member_id, appt.id, duracao, atualMs],
+    [supabase, salonId, appt.member_id, appt.id, duracao, atualMs, fila],
   );
 
   // Faixa de 7 dias: quais têm vaga.
@@ -2811,7 +2811,7 @@ function RescheduleModal({
             </div>
           ) : slots.length === 0 ? (
             <p className="text-sm text-muted-foreground py-8 text-center">
-              Sem horários livres com {appt.member_name.split(" ")[0]} nesse dia. Tente outro.
+              {fila && date === todayLocal() ? FILA_ABERTA : `Sem horários livres com ${appt.member_name.split(" ")[0]} nesse dia. Tente outro.`}
             </p>
           ) : (
             <SlotGrid key={date} slots={slots} selected={slot} onSelect={setSlot} />

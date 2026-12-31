@@ -25,6 +25,7 @@ import {
   CircleNotch,
   Heart,
   Heartbeat,
+  Play,
   Scissors,
   ShieldCheck,
   Sparkle,
@@ -65,16 +66,18 @@ export type AgendaItem = {
   prof: string;
   status: string;
   price: number;
+  /** Já está na cadeira? "Chegou" sozinho não diz. */
+  comecou: boolean;
   /** "Clube 2/4" ou "Pacote 1/5" */
   selo: string | null;
   services: AgendaService[];
 };
 
 // ── Mini modal de finalização ──────────────────────────────────
-function FinalizeModal({
+export function FinalizeModal({
   item, onClose, onDone,
 }: {
-  item: AgendaItem; onClose: () => void; onDone: (stockWarnings: string[]) => void;
+  item: Pick<AgendaItem, "id" | "client" | "time" | "price">; onClose: () => void; onDone: (stockWarnings: string[]) => void;
 }) {
   const supabase = createClient();
   const [method, setMethod] = useState("dinheiro");
@@ -287,7 +290,7 @@ function AnamnesisSummary({
 
 // ── Card de um agendamento ─────────────────────────────────────
 function ItemCard({
-  item, expanded, overdue, slug, niche, busy, onToggle, onFinalize, onArrived, onNoShow, onZoom,
+  item, expanded, overdue, slug, niche, busy, onToggle, onFinalize, onArrived, onStart, onNoShow, onZoom,
 }: {
   item: AgendaItem;
   expanded: boolean;
@@ -298,6 +301,8 @@ function ItemCard({
   onToggle: () => void;
   onFinalize: () => void;
   onArrived: () => void;
+  /** Só com a fila de senhas ligada: marca a hora em que começou de verdade. */
+  onStart?: () => void;
   onNoShow: () => void;
   onZoom: (url: string) => void;
 }) {
@@ -459,6 +464,11 @@ function ItemCard({
               vez: marcar chegada não pode virar um toque obrigatório. */}
           {isActionable && (
             <div className="flex gap-2 pt-0.5">
+              {item.status === "in_progress" && !item.comecou && onStart && (
+                <Button onClick={onStart} disabled={busy} variant="outline" className="h-9 text-sm gap-1.5">
+                  <Play aria-hidden className="h-3.5 w-3.5" /> Começar
+                </Button>
+              )}
               {item.status === "in_progress" ? (
                 <Button onClick={onFinalize} disabled={busy} className="flex-1 h-9 text-sm gap-1.5">
                   <Scissors aria-hidden className="h-3.5 w-3.5" /> Finalizar atendimento
@@ -509,11 +519,14 @@ export function TodayAgenda({
   salonId,
   slug,
   niche,
+  fila = false,
 }: {
   items: AgendaItem[];
   salonId: string;
   slug: string;
   niche: Niche;
+  /** O salão usa a fila de senhas: a previsão de espera precisa do início real. */
+  fila?: boolean;
 }) {
   const router   = useRouter();
   const supabase = createClient();
@@ -615,6 +628,16 @@ export function TodayAgenda({
   const onArrived = (item: AgendaItem) =>
     mudarStatus(item, "in_progress", `Não deu para marcar a chegada de ${item.client}. Tente de novo.`);
 
+  async function onStart(item: AgendaItem) {
+    setBusyId(item.id);
+    setErro(null);
+    const { error } = await supabase.from("appointments").update({ started_at: new Date().toISOString() }).eq("id", item.id);
+    setBusyId(null);
+    if (error) return setErro(`Não deu para marcar o início de ${item.client}. Tente de novo.`);
+    setItems(list => list.map(x => x.id === item.id ? { ...x, comecou: true } : x));
+    router.refresh();
+  }
+
   /**
    * "Faltou" pede confirmação porque some da tela: o card sai dos próximos e
    * some de "aguardando baixa" (que só olha pendente/confirmado). Errar o
@@ -670,6 +693,7 @@ export function TodayAgenda({
                 onToggle={() => toggle(a.id)}
                 onFinalize={() => setFinalizing(a)}
                 onArrived={() => onArrived(a)}
+                onStart={fila ? () => void onStart(a) : undefined}
                 onNoShow={() => onNoShow(a)}
                 onZoom={setLightbox}
               />

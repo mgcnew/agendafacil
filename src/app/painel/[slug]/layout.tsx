@@ -3,6 +3,7 @@ import { getMembershipBySlug, getEffectivePermissions } from "@/lib/salon";
 import { getAccessStatus, hasAsaasSubscription } from "@/lib/subscription";
 import { createClient } from "@/lib/supabase/server";
 import { planAllowsHref, DIVULGACAO_DISPONIVEL } from "@/lib/plans";
+import { usaFila } from "@/lib/fila";
 import { avisoAssinatura } from "@/lib/avisosAssinatura";
 import { SubscriptionGate } from "./assinatura/SubscriptionGate";
 import { PanelShell, type NavItem, type NavGroup } from "./PanelShell";
@@ -22,6 +23,7 @@ const NAV_GROUPS: NavGroupDef[] = [
     items: [
       { item: { href: "", label: "Visão geral", icon: "House" } },
       { item: { href: "/agenda", label: "Agenda", icon: "CalendarDays" } },
+      { item: { href: "/fila", label: "Fila", icon: "Ticket" }, perms: ["queue.view"] },
       { item: { href: "/clientes", label: "Clientes", icon: "UsersRound" }, perms: ["clients.view"] },
     ],
   },
@@ -147,6 +149,8 @@ export default async function PanelLayout({
         .filter((n) => DIVULGACAO_DISPONIVEL || n.item.href !== "/marketing")
         // Clube: ligado salão por salão enquanto está em teste.
         .filter((n) => membership.salons.club_enabled || n.item.href !== "/clube")
+        // Fila de senhas: só para o salão que ligou em Configurações.
+        .filter((n) => usaFila(membership.salons) || n.item.href !== "/fila")
         .map((n) => n.item)
         .filter((it) => !effectivePlan || planAllowsHref(effectivePlan, it.href)),
     }))

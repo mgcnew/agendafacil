@@ -3,6 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Clock, UserCircle } from "@phosphor-icons/react/dist/ssr";
+import { createClient } from "@/lib/supabase/client";
+import { usePulso } from "@/lib/usePulso";
+import type { TelaTV } from "@/lib/fila";
+import { FilaTV } from "./FilaTV";
 
 export type TVItem = {
   id: string;
@@ -20,9 +24,23 @@ const REFRESH_MS = 45_000;
  * Tela pensada pra ficar espelhada num monitor da recepção — sem menu, sem
  * nada clicável, letras grandes pra ler de longe. Se atualiza sozinha (não
  * é tempo real: recarrega os dados do servidor a cada ~45s).
+ *
+ * Com a fila de senhas aberta, a senha chamada toma o lugar da agenda, e a
+ * leitura passa a ser de 5 em 5 segundos.
  */
-export function AgendaTV({ items, salonName }: { items: TVItem[]; salonName: string }) {
+export function AgendaTV({ items, salonName, fila }: {
+  items: TVItem[]; salonName: string;
+  /** null = o salão não usa fila de senhas */
+  fila: { salonId: string; slug: string; origem: string; inicial: TelaTV } | null;
+}) {
   const router = useRouter();
+  const supabase = useMemo(() => createClient(), []);
+  const [tela, setTela] = useState<TelaTV>(fila?.inicial ?? { open: false });
+  usePulso(async () => {
+    const { data } = await supabase.rpc("queue_tv", { p_salon: fila!.salonId });
+    // Caiu a internet: fica o que já estava na tela.
+    if (data) setTela(data as unknown as TelaTV);
+  }, 5_000, !!fila);
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -67,6 +85,9 @@ export function AgendaTV({ items, salonName }: { items: TVItem[]; salonName: str
       </div>
 
       {/* Corpo */}
+      {fila && tela.open ? (
+        <FilaTV tela={tela} slug={fila.slug} origem={fila.origem} marcados={upcoming.filter((a) => a.status !== "in_progress")} />
+      ) : (
       <div className="flex-1 mt-10">
         {upcoming.length === 0 ? (
           <div className="h-full flex items-center justify-center">
@@ -117,6 +138,7 @@ export function AgendaTV({ items, salonName }: { items: TVItem[]; salonName: str
           </div>
         )}
       </div>
+      )}
 
       <p className="flex items-center gap-1.5 justify-center text-xs text-muted-foreground/60 mt-8">
         <Clock aria-hidden className="h-3.5 w-3.5" /> Atualiza automaticamente

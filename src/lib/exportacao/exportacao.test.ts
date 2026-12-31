@@ -32,6 +32,7 @@ const vazio: DadosDoSalao = {
   stock_movements: [], client_packages: [], client_package_items: [], client_credit_entries: [], cash_transactions: [],
   package_redemptions: [], commission_payments: [], fixed_costs: [], salon_members: [], client_anamnesis: [],
   client_allergies: [], client_service_notes: [], club_subscriptions: [], club_cycles: [], club_cycle_items: [], club_usages: [],
+  queue_days: [], queue_tickets: [], queue_ticket_services: [],
 };
 const parte = <T,>(o: object) => o as T;
 
@@ -81,6 +82,17 @@ describe("montarPlanilhas", () => {
       expect(p.linhas).toBe(0);
       expect(p.texto.startsWith("\uFEFF")).toBe(true);
     }
+  });
+
+  it("senha da fila sai com serviços na ordem, profissional e horários", () => {
+    const l = linhas({
+      queue_days: [parte({ id: "d", day: "2027-01-04" })],
+      salon_members: [parte({ id: "m", display_name: "Bia" })],
+      queue_tickets: [parte({ id: "t", day_id: "d", number: 7, name: "Ana", phone: "+5511988880001", called_member_id: "m", state: "done",
+        created_at: "2027-01-04T13:00:00Z", called_at: "2027-01-04T13:20:00Z", started_at: "2027-01-04T13:22:00Z", ended_at: null })],
+      queue_ticket_services: [parte({ ticket_id: "t", name: "Barba", position: 2 }), parte({ ticket_id: "t", name: "Corte", position: 1 })],
+    }, "fila-de-senhas.csv");
+    expect(l[1]).toBe("04/01/2027;7;Ana;+5511988880001;Corte + Barba;Bia;10:00;10:20;10:22;;Atendida");
   });
 
   it("agendamento sai com nomes e no horário de Brasília", () => {
