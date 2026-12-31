@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { desistenciasNovas, erroDaFila, esqueceuDeFinalizar, faixaEspera, horaPrevista, linkDoQr, textoEspera } from "./fila";
+import { desistenciasNovas, erroDaFila, esqueceuDeFinalizar, faixaEspera, horaMarcada, horaPrevista, linkDoQr, textoEspera } from "./fila";
 import { desenharQr } from "./qr";
 
 const AGORA = "2027-01-04T15:00:00.000Z";
@@ -13,6 +13,12 @@ describe("desistências", () => {
   it("banco ainda sem a lista não quebra a tela", () => {
     expect(desistenciasNovas({ now: AGORA }, [])).toEqual([]);
   });
+});
+
+it("horário marcado diz quando é de amanhã, pelo dia do Brasil", () => {
+  expect(horaMarcada("2027-01-04T18:40:00Z", AGORA)).toBe("15:40");
+  expect(horaMarcada("2027-01-05T02:30:00Z", AGORA)).toBe("23:30");
+  expect(horaMarcada("2027-01-05T14:00:00Z", AGORA)).toBe("amanhã às 11:00");
 });
 
 describe("espera", () => {

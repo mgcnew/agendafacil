@@ -124,6 +124,10 @@ export function horaPrevista(estimado: string | null): string | null {
 export const desistenciasNovas = (q: Pick<QuadroFila, "now" | "left">, vistas: string[]) =>
   (q.left ?? []).filter((d) => !vistas.includes(d.id) && Date.parse(q.now) - Date.parse(d.left_at) < 30 * 60_000);
 
+const diaBR = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+/** "15:40" ou "amanhã às 11:00": o próximo marcado pode estar a até 24 horas daqui. */
+export const horaMarcada = (iso: string, agora: string) => (diaBR(iso) === diaBR(agora) ? "" : "amanhã às ") + formatTime(iso);
+
 export const pessoas = (n: number) => (n === 1 ? "1 pessoa" : `${n} pessoas`);
 
 /** Endereço que vai no QR. O código muda em "Gerar novo QR" e o antigo para de valer. */

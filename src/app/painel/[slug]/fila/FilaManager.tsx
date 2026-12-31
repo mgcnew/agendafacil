@@ -14,7 +14,7 @@ import { usePulso } from "@/lib/usePulso";
 import { cn, formatDuration, formatTime, waLink } from "@/lib/utils";
 import { maskBrPhone, toStoredPhone } from "@/lib/whatsapp/phone";
 import {
-  desistenciasNovas, erroDaFila, esqueceuDeFinalizar, mensagemVez, minutosAte, pessoas, textoEspera, type Chamada, type MembroFila, type QuadroFila, type SenhaFila,
+  desistenciasNovas, erroDaFila, esqueceuDeFinalizar, horaMarcada, mensagemVez, minutosAte, pessoas, textoEspera, type Chamada, type MembroFila, type QuadroFila, type SenhaFila,
 } from "@/lib/fila";
 import { FinalizeModal } from "../TodayAgenda";
 
@@ -380,7 +380,7 @@ function Profissional({ m, q, senha, mexe, ocupado, salonName, onLigar, onChamar
           <Button className="flex-1" variant={s ? "outline" : "primary"} disabled={ocupado || !temFila} onClick={onChamar} aria-label={`Chamar o próximo para ${m.name}`}><BellRinging className="h-4 w-4" /> {s ? "Próximo" : "Chamar próximo"}</Button>
         </div>
       )}
-      {m.next && <p className="text-xs text-muted-foreground">Próximo horário marcado: {formatTime(m.next.at)}, {m.next.client}</p>}
+      {m.next && <p className="text-xs text-muted-foreground">Próximo horário marcado: {horaMarcada(m.next.at, q.now)}, {m.next.client}</p>}
     </Card>
   );
 }

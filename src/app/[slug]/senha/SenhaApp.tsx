@@ -354,6 +354,7 @@ function TelaDaSenha({ salon, s, ler, onNova }: { salon: Salao; s: MinhaSenha; l
             <p className="text-sm text-muted-foreground">
               {espera ? `Espera ${espera}${hora ? `, por volta de ${hora}` : ""}` : "Sem previsão agora: o profissional está em pausa."}
             </p>
+            <p className="mt-2 text-xs text-muted-foreground">Clientes com horário marcado podem ser atendidos antes.</p>
           </div>
           <p className="border-t border-border pt-3 text-sm text-muted-foreground">{s.services}{s.member && ` com ${s.member}`}</p>
         </Card>
