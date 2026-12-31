@@ -1,8 +1,9 @@
 # Fila de senhas: plano da versão 1
 
-> Plano de 31/12/2026, aprovado e programado no mesmo dia. **Ainda não publicado.**
+> Plano de 31/12/2026, aprovado e programado no mesmo dia. **No ar desde 31/12/2026**, ligado só na
+> barbearia de demonstração.
 >
-> **Como publicar, nesta ordem:** migração `20270102_fila_de_senhas.sql` e permissões; depois o aplicativo e a função
+> **Como foi publicado, nesta ordem:** migração `20270102_fila_de_senhas.sql` e permissões; depois o aplicativo e a função
 > `send-push`. Publicar não muda nada para os salões: a fila só aparece onde `salons.queue_available` for ligado
 > (padrão: desligado), no plano Pro ou superior, e depois de o próprio salão ativar em Configurações.
 >
