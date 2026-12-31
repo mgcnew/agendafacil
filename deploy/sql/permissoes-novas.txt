@@ -77,3 +77,7 @@ tabela club_plan_items rls=true anon= authenticated=r service_role=rawd
 tabela club_plans rls=true anon= authenticated=r service_role=rawd
 tabela club_subscriptions rls=true anon= authenticated=r service_role=rawd
 tabela club_usages rls=true anon= authenticated=r service_role=rawd
+# 20261231_pausa_agendamento_online.sql:
+funcao _exige_agenda_online(uuid) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao _plano_vigente(salon_subscriptions) definer=false dono=postgres anon=false authenticated=false service_role=true
+funcao public_booking_open(uuid) definer=true dono=postgres anon=true authenticated=true service_role=true
