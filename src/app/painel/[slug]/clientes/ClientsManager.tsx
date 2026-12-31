@@ -141,6 +141,8 @@ export function ClientsManager({
       setErr(
         error.message === "client_has_credit"
           ? `${c.full_name} tem saldo ou sinal pago. Devolva ou use o valor antes de remover.`
+          : error.message === "client_has_club"
+          ? `${c.full_name} tem um mês do Clube pago em andamento. Só dá para remover depois que ele terminar.`
           : `Não foi possível remover ${c.full_name} — ela pode ter agendamentos vinculados.`,
       );
     }

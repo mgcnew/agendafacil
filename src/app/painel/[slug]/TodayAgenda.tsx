@@ -15,6 +15,8 @@ import { chargeAppointment, receitaNaoEntrouNoCaixa, type ResultadoCobranca } fr
 import { dividirConta } from "@/lib/conta";
 import { mensagemRpc } from "@/lib/erroSupabase";
 import { ContaCobranca } from "@/components/ContaCobranca";
+import { CoberturaCobranca } from "@/components/CoberturaCobranca";
+import { rotuloQuitado } from "@/components/PaymentPickerModal";
 import { useConta } from "@/components/useConta";
 import type { Tables } from "@/lib/database.types";
 import { getAnamnesisConfig, anamnesisToForm, HEALTH_CONDITIONS, type Niche } from "@/lib/anamnesis";
@@ -63,6 +65,8 @@ export type AgendaItem = {
   prof: string;
   status: string;
   price: number;
+  /** "Clube 2/4" ou "Pacote 1/5" */
+  selo: string | null;
   services: AgendaService[];
 };
 
@@ -80,14 +84,16 @@ function FinalizeModal({
   const [semCaixa, setSemCaixa] = useState(false);
   const { conta, contaFalhou, recarregarConta } = useConta(supabase, item.id);
   const [usarSaldo, setUsarSaldo] = useState(false);
-  const divisao = dividirConta({ total: item.price, servicos: item.price, desconto: 0, conta, usarSaldo });
-  const quitado = divisao.falta <= 0 && (divisao.sinal > 0 || divisao.saldo > 0);
+  const coberto = Number(conta?.cobertura?.covered ?? 0);
+  const total = Math.max(0, item.price - coberto);
+  const divisao = dividirConta({ total, servicos: total, desconto: 0, conta, usarSaldo });
+  const quitado = divisao.falta <= 0 && (divisao.sinal > 0 || divisao.saldo > 0 || coberto > 0);
 
   async function finalize() {
     setBusy(true); setErr(null);
     let resultado: ResultadoCobranca | null;
     try {
-      resultado = await chargeAppointment(supabase, item.id, method, 0, undefined, null, { saldo: divisao.saldo, troco: 0 });
+      resultado = await chargeAppointment(supabase, item.id, method, 0, undefined, null, { saldo: divisao.saldo, troco: 0 }, coberto);
     } catch (e) {
       setErr(mensagemRpc(e, "Não foi possível finalizar. Tente novamente."));
       setBusy(false);
@@ -143,16 +149,17 @@ function FinalizeModal({
           </div>
         ) : (
           <>
+            <CoberturaCobranca cobertura={conta?.cobertura} />
             <div className="flex items-center justify-between rounded-[var(--radius)] bg-secondary border border-border px-4 py-3 mt-4">
               <span className="text-sm text-muted-foreground">Total</span>
-              <span className="font-display text-xl font-bold text-primary">{formatBRL(item.price)}</span>
+              <span className="font-display text-xl font-bold text-primary">{formatBRL(total)}</span>
             </div>
             {conta && (
               <ContaCobranca conta={conta} divisao={divisao} usarSaldo={usarSaldo} onUsarSaldo={setUsarSaldo} disabled={busy} />
             )}
             {contaFalhou && (
               <p role="alert" className="text-sm text-red-600 mt-3">
-                Não deu para conferir se ela já pagou sinal. Verifique a internet antes de cobrar.
+                Não deu para conferir o que ela já pagou. Verifique a internet antes de cobrar.
               </p>
             )}
             <div className={quitado ? "hidden" : "mt-4"}>
@@ -181,7 +188,7 @@ function FinalizeModal({
               ) : (
                 <Button onClick={finalize} disabled={busy || !conta} className="flex-1">
                   {(busy || !conta) && <CircleNotch aria-hidden className="h-4 w-4 animate-spin" />}
-                  {busy ? "Registrando…" : quitado ? "Concluir, já está pago" : "Confirmar e receber"}
+                  {busy ? "Registrando…" : quitado ? rotuloQuitado(conta, total) : "Confirmar e receber"}
                 </Button>
               )}
               <Button variant="ghost" onClick={onClose} disabled={busy}>Cancelar</Button>
@@ -329,6 +336,9 @@ function ItemCard({
                 `title` sozinho não é lido por leitor de tela nem aparece no
                 toque; o nome do sinal vai junto, escondido só visualmente. */}
             <span className="flex items-center gap-1 shrink-0">
+              {item.selo && (
+                <span className="rounded-full bg-emerald-500/12 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">{item.selo}</span>
+              )}
               {item.alert ? (
                 <span className="grid place-items-center text-red-600">
                   <Warning aria-hidden className="h-4 w-4" weight="fill" />

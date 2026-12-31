@@ -8,6 +8,7 @@ import { planAllowsHref } from "@/lib/plans";
 import { createClient } from "@/lib/supabase/server";
 import { carregarUma, exigir } from "@/lib/supabase/consulta";
 import { formatBRL, formatTime, formatDate, startOfTodayBR, startOfTomorrowBR, currentMonthBR, monthRangeBR } from "@/lib/utils";
+import { selosDoPeriodo, seloCobertura } from "@/lib/clube";
 import { daysUntil } from "@/lib/signals/rules";
 import { CalendarDots, Wallet, Package, UserCheck, CaretRight, Cake, Plus, CheckCircle, Clock, ArrowSquareOut } from "@phosphor-icons/react/dist/ssr";
 import { DemoTrialModal } from "./DemoTrialModal";
@@ -53,7 +54,7 @@ export default async function DashboardPage({
   const [
     { data: todayAppts }, { data: profile }, { data: activePkgs },
     { data: reactRaw }, { data: bdayRaw }, { data: tomorrowAppts },
-    { data: notifRaw }, { data: unseenRaw }, access, perms, onboarding,
+    { data: notifRaw }, { data: unseenRaw }, access, perms, onboarding, selos,
   ] =
     await Promise.all([
       // Só a agenda do dia derruba a página se falhar: "0 atendimentos" por
@@ -61,7 +62,7 @@ export default async function DashboardPage({
       carregarUma(
         supabase
           .from("appointments")
-          .select("id, starts_at, status, total_price, member_id, client_id, inspiration_gallery_ids, clients(full_name, alert_summary, photo_url), salon_members(display_name), appointment_services(name, price, duration_min)")
+          .select("id, starts_at, status, total_price, covered_amount, member_id, client_id, inspiration_gallery_ids, clients(full_name, alert_summary, photo_url), salon_members(display_name), appointment_services(name, price, duration_min)")
           .eq("salon_id", salonId)
           .gte("starts_at", startDay)
           .lt("starts_at", endDay)
@@ -112,6 +113,7 @@ export default async function DashboardPage({
             supabase.from("appointments").select("id").eq("salon_id", salonId).limit(1),
           ])
         : Promise.resolve(null),
+      selosDoPeriodo(supabase, salonId, startDay, endDay),
     ]);
 
   const reactCount = Array.isArray(reactRaw) ? (reactRaw as unknown[]).length : 0;
@@ -162,6 +164,8 @@ export default async function DashboardPage({
   const showMyComm = earnsCommission && planAllowsHref(access?.effective_plan ?? null, "/financeiro");
 
   const appts = todayAppts ?? [];
+  // O que Clube e pacote cobrem já entrou no dia em que foram pagos.
+  const jaPago = (a: { id: string; covered_amount: number }) => Number(a.covered_amount) || Number(selos.get(a.id)?.covered ?? 0);
 
   // Ficha de anamnese (RLS por clients.view) e fotos de inspiração das clientes
   // de hoje — 2 buscas leves pra o profissional já ver o essencial na inicial.
@@ -207,7 +211,7 @@ export default async function DashboardPage({
 
   const revenue = appts
     .filter((a) => a.status !== "cancelled" && a.status !== "no_show")
-    .reduce((sum, a) => sum + Number(a.total_price), 0);
+    .reduce((sum, a) => sum + Number(a.total_price) - jaPago(a), 0);
 
   const [{ data: anamRows }, { data: galleryRows }] = await fichasQ;
   const anamByClient = new Map<string, AgendaAnamnesis>();
@@ -234,6 +238,7 @@ export default async function DashboardPage({
       prof: (a.salon_members as { display_name?: string } | null)?.display_name ?? "",
       status: a.status,
       price: Number(a.total_price),
+      selo: seloCobertura(selos.get(a.id)),
       services: svcs.map((s) => ({ name: s.name, price: Number(s.price), duration: s.duration_min })),
     };
   });
@@ -248,7 +253,7 @@ export default async function DashboardPage({
   const validAppts = appts.filter((a) => a.status !== "cancelled");
   const doneAppts = appts.filter((a) => a.status === "completed");
   const noShows = appts.filter((a) => a.status === "no_show").length;
-  const realized = doneAppts.reduce((sum, a) => sum + Number(a.total_price), 0);
+  const realized = doneAppts.reduce((sum, a) => sum + Number(a.total_price) - jaPago(a), 0);
   const overdueCount = appts.filter(
     (a) => ["pending", "confirmed"].includes(a.status) && new Date(a.starts_at).getTime() < nowMs,
   ).length;

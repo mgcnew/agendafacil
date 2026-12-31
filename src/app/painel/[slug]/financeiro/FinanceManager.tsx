@@ -50,6 +50,8 @@ import { FixedCostsPanel, type FixedCost, type ChairRental, type ActivePackageSu
 import { Narrator } from "@/components/Narrator";
 import { PaymentPickerModal, PAY_META, PICKER_METHODS } from "@/components/PaymentPickerModal";
 import { useConta } from "@/components/useConta";
+import { CoberturaCobranca } from "@/components/CoberturaCobranca";
+import type { Cobertura } from "@/lib/clube";
 import { jaRecebidoAntes } from "@/lib/conta";
 import {
   chargeAppointment as chargeAppointmentRpc,
@@ -63,7 +65,7 @@ type Session = Tables<"cash_sessions">;
 type Tx = Tables<"cash_transactions">;
 type Comm = { member_id: string; name: string; earned: number; paid: number };
 type Period = { label: string; prevCmes: string; nextCmes: string; start: string; end: string; startIso: string; endIso: string };
-export type Receivable = { id: string; client: string; member_id: string; total: number; time: string; services: string[] };
+export type Receivable = { id: string; client: string; member_id: string; total: number; covered?: number; time: string; services: string[] };
 export type ResaleProduct = { id: string; name: string; sale_price: number; quantity: number };
 export type ServiceCatalogItem = { id: string; name: string; price: number };
 
@@ -178,13 +180,14 @@ export function FinanceManager({
   // trocar de cliente não mostra o vale da anterior).
   const [valesCheckout, setValesCheckout] = useState<{ appt: string; vales: ValeConquista[] } | null>(null);
   const checkoutApptId = checkoutClient?.id ?? null;
-  const { conta: contaCheckout, contaFalhou, recarregarConta } = useConta(supabase, checkoutApptId);
+  const { conta: contaCheckout, contaFalhou, recarregarConta } = useConta(
+    supabase, checkoutApptId, checkoutExtraServices.flatMap((i) => Array<string>(i.qty).fill(i.service.id)));
   function abrirPagamento() {
     if (contaCheckout) { setCheckoutPayModal(true); return; }
     // Sem saber do sinal, a recepção cobraria de novo o que já foi pago.
     showToast(contaFalhou
-      ? "Não deu para conferir sinal e saldo da cliente. Verifique a internet e toque de novo."
-      : "Conferindo sinal e saldo da cliente… toque de novo em instantes.");
+      ? "Não deu para conferir o que a cliente já pagou. Verifique a internet e toque de novo."
+      : "Conferindo o que a cliente já pagou… toque de novo em instantes.");
     if (contaFalhou) recarregarConta();
   }
   useEffect(() => {
@@ -321,8 +324,9 @@ export function FinanceManager({
     splits?: { method: string; amount: number }[],
     rewardId?: string | null,
     uso?: { saldo: number; troco: number },
+    coberto?: number,
   ) {
-    await chargeAppointmentRpc(supabase, apptId, payment, discount, splits, rewardId, uso);
+    await chargeAppointmentRpc(supabase, apptId, payment, discount, splits, rewardId, uso, coberto);
     router.refresh();
   }
 
@@ -579,6 +583,7 @@ export function FinanceManager({
                           onCancel={cancelCheckout}
                           onConclude={abrirPagamento}
                           total={checkoutTotal}
+                          cobertura={contaCheckout?.cobertura ?? null}
                         />
                       ) : cartItems.length > 0 ? (
                         <CartTable
@@ -825,19 +830,20 @@ export function FinanceManager({
                 ? valesParaCobranca(
                     valesCheckout.vales,
                     // % vale sobre os serviços; produtos são vendidos à parte.
-                    Number(checkoutClient.total) + checkoutSvcTotal,
+                    Math.max(0, Number(checkoutClient.total) + checkoutSvcTotal - Number(contaCheckout.cobertura?.covered ?? 0)),
                     checkoutExtraServices.map((i) => ({ service_id: i.service.id, price: Number(i.service.price) })),
+                    contaCheckout.cobertura?.lines,
                   )
                 : []
             }
             onClose={() => setCheckoutPayModal(false)}
-            onConfirm={async (pay, discount, splits, rewardId, uso) => {
+            onConfirm={async (pay, discount, splits, rewardId, uso, coberto) => {
               for (const item of checkoutExtraServices) {
                 for (let i = 0; i < item.qty; i++) {
                   await addAppointmentService(checkoutClient.id, item.service.id);
                 }
               }
-              await chargeAppointment(checkoutClient.id, pay, discount, splits, rewardId, uso);
+              await chargeAppointment(checkoutClient.id, pay, discount, splits, rewardId, uso, coberto);
               for (const item of checkoutProds) {
                 await sellProduct(item.product.id, item.qty, pay);
               }
@@ -1197,7 +1203,8 @@ function ReceberModal({
                       )}
                     </div>
                     <div className="flex flex-col items-end gap-1 shrink-0">
-                      <span className="font-semibold text-sm text-primary tabular-nums">{formatBRL(Number(r.total))}</span>
+                      <span className="font-semibold text-sm text-primary tabular-nums">{formatBRL(Math.max(0, Number(r.total) - Number(r.covered ?? 0)))}</span>
+                      {Number(r.covered ?? 0) > 0 && <span className="text-[10px] font-medium text-emerald-700">Clube ou pacote</span>}
                       <span className="text-[11px] text-muted-foreground">{r.time}</span>
                       {wait !== null && wait > 0 && (
                         <span className="text-[10px] bg-amber-500/10 text-amber-700 rounded-full px-1.5 py-0.5 font-medium">
@@ -1290,7 +1297,7 @@ function SearchBar({
                           </p>
                         </div>
                         <span className="text-sm font-semibold text-primary tabular-nums shrink-0">
-                          {formatBRL(Number(r.total))}
+                          {formatBRL(Math.max(0, Number(r.total) - Number(r.covered ?? 0)))}
                         </span>
                       </button>
                     );
@@ -1401,9 +1408,10 @@ function CartTable({
 function CheckoutScreen({
   client, prods, onAddProd, onChangeQty, onRemoveProd,
   extraServices, onAddService, onChangeServiceQty, onRemoveService,
-  onCancel, onConclude, total,
+  onCancel, onConclude, total, cobertura,
 }: {
   client: Receivable;
+  cobertura: Cobertura | null;
   prods: { product: ResaleProduct; qty: number }[];
   onAddProd: () => void;
   onChangeQty: (id: string, qty: number) => void;
@@ -1418,6 +1426,7 @@ function CheckoutScreen({
 }) {
   const wait = waitMinutes(client.time);
   const serviceTotal = Number(client.total);
+  const aReceber = Math.max(0, total - Number(cobertura?.covered ?? 0));
 
   return (
     <div className="flex flex-1 flex-col gap-3">
@@ -1549,9 +1558,10 @@ function CheckoutScreen({
         {/* Total */}
         <div className="flex items-center justify-between px-4 py-3.5 bg-secondary/60">
           <span className="font-medium text-sm">Total</span>
-          <span className="font-display text-xl font-bold text-primary tabular-nums">{formatBRL(total)}</span>
+          <span className="font-display text-xl font-bold text-primary tabular-nums">{formatBRL(aReceber)}</span>
         </div>
       </Card>
+      <CoberturaCobranca cobertura={cobertura} />
 
       {total <= 0 ? (
         <div className="mt-auto space-y-2">
@@ -1565,7 +1575,7 @@ function CheckoutScreen({
         </div>
       ) : (
         <Button onClick={onConclude} className="w-full mt-auto" size="lg" title="Concluir (F9)">
-          <Check className="h-4 w-4" /> Concluir — {formatBRL(total)}
+          <Check className="h-4 w-4" /> Concluir — {formatBRL(aReceber)}
           <kbd className="hidden lg:inline ml-1 text-[10px] font-mono font-semibold rounded border border-primary-foreground/30 px-1 py-0.5 leading-none opacity-80">F9</kbd>
         </Button>
       )}
@@ -2078,7 +2088,7 @@ function CommissionModal({
         buscarTodos((de, ate) =>
           supabase
             .from("appointment_services")
-            .select("name, price, commission_amount, commission_percent, appointments!inner(starts_at, member_id, status, clients(full_name))")
+            .select("name, price, commission_amount, commission_percent, covered_by, appointments!inner(starts_at, member_id, status, clients(full_name))")
             .eq("salon_id", salonId)
             .eq("appointments.member_id", comm.member_id)
             .eq("appointments.status", "completed")
@@ -2092,6 +2102,8 @@ function CommissionModal({
           .select("used_at, commission_amount, client_packages(name)")
           .eq("salon_id", salonId)
           .eq("member_id", comm.member_id)
+          // Uso ligado a um atendimento já está na linha do serviço.
+          .is("appointment_id", null)
           .gte("used_at", period.startIso)
           .lte("used_at", period.endIso),
         supabase
@@ -2117,10 +2129,11 @@ function CommissionModal({
         collected.push({
           _iso: appt.starts_at,
           date: formatDate(appt.starts_at).slice(0, 5),
-          service: r.name,
+          service: r.covered_by ? `${r.name} (${r.covered_by === "club" ? "Clube" : "pacote"})` : r.name,
           client: appt.clients?.full_name ?? null,
-          base: Number(r.price),
-          percent: Number(r.commission_percent),
+          // No Clube a comissão é um valor fixo; no pacote, sobre o preço dele.
+          base: r.covered_by ? undefined : Number(r.price),
+          percent: r.covered_by ? undefined : Number(r.commission_percent),
           commission: Number(r.commission_amount),
         });
       }

@@ -45,6 +45,9 @@ export type ReportData = {
   despesas: number;
   /** sinal de quem faltou ou cancelou em cima da hora; entra no líquido */
   sinais_retidos?: number;
+  /** mensalidades e pacotes: receita do dia da venda, fora do faturamento de atendimentos */
+  clube?: number;
+  pacotes?: number;
   liquido: number;
   ticket_medio: number;
   by_payment: { method: string; total: number }[];
@@ -101,6 +104,8 @@ const PAYMENT_LABELS: Record<string, string> = {
   split: "Dividido",
   saldo: "Saldo da cliente",
   sinal: "Sinal",
+  clube: "Clube",
+  pacote: "Pacote",
 };
 const payLabel = (m: string) => PAYMENT_LABELS[m] ?? m;
 
@@ -523,6 +528,14 @@ const COR_PAGAMENTO: Record<string, string> = {
 };
 const corPagamento = (m: string) => COR_PAGAMENTO[m] ?? "var(--muted-foreground)";
 
+/** O que entra no líquido sem ser atendimento do mês. */
+function somaNoLiquido(d: ReportData): string | undefined {
+  const partes = ([[d.clube, "do Clube"], [d.pacotes, "de pacotes"], [d.sinais_retidos, "de sinais retidos"]] as const)
+    .filter(([v]) => v)
+    .map(([v, nome]) => `${formatBRL(Number(v))} ${nome}`);
+  return partes.length ? `Inclui ${partes.join(", ")}` : undefined;
+}
+
 function FinanceiroTab({
   d, prev, prevLabel, slug, cmes,
 }: {
@@ -532,11 +545,11 @@ function FinanceiroTab({
     { icon: Wallet, label: "Faturamento", value: d.faturamento, anterior: prev?.faturamento, tone: "text-primary" },
     { icon: TrendDown, label: "Despesas", value: d.despesas, anterior: prev?.despesas, tone: "text-red-600", menorMelhor: true },
     { icon: Coins, label: "Líquido", value: d.liquido, anterior: prev?.liquido, tone: d.liquido >= 0 ? "text-emerald-600" : "text-red-600",
-      sub: d.sinais_retidos ? `Inclui ${formatBRL(d.sinais_retidos)} de sinais retidos` : undefined },
+      sub: somaNoLiquido(d) },
     { icon: Receipt, label: "Ticket médio", value: d.ticket_medio, anterior: prev?.ticket_medio, sub: `${d.atendimentos} atendimento${d.atendimentos === 1 ? "" : "s"}` },
   ];
   const { lines, alert } = financeiroNarration(d, prev, prevLabel);
-  const pagamentos = [...d.by_payment].sort((a, b) => b.total - a.total);
+  const pagamentos = d.by_payment.filter((p) => p.total > 0).sort((a, b) => b.total - a.total);
   const totalPago = pagamentos.reduce((s, p) => s + p.total, 0);
 
   return (

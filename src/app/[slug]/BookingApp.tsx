@@ -17,6 +17,8 @@ import { ConquistasLista, conquistasNovas, type ConquistasResposta } from "@/com
 import { TimeSlots } from "@/components/TimeSlots";
 import { formatBRL, formatServicePrice, formatDuration, formatDateLong, waLink } from "@/lib/utils";
 import { prazoTexto, sinalAoCancelar } from "@/lib/conta";
+import { incluidosNoPlano, type MeuClube } from "@/lib/clube";
+import { MeuPlano } from "./MeuPlano";
 import type { Json } from "@/lib/database.types";
 import {
   EMPTY_ANAMNESIS,
@@ -253,6 +255,9 @@ export function BookingApp({ salon, catalogo, aberta }: { salon: Salon; catalogo
   const [regraSinal, setRegraSinal] = useState<RegraSinal | null>(catalogo?.sinal ?? null);
   const [sinais, setSinais] = useState<SinalPago[]>([]);
   const [saldo, setSaldo] = useState(0);
+  // Clube: só aparece no aparelho que abriu o link de ativação do salão.
+  const [clube, setClube] = useState<MeuClube | null>(null);
+  const [avisoClube, setAvisoClube] = useState<{ ok: boolean; texto: string } | null>(null);
   const [tentativaCatalogo, setTentativaCatalogo] = useState(0);
   const [slots, setSlots] = useState<string[]>([]);
   const [slot, setSlot] = useState<string | null>(null);
@@ -336,7 +341,13 @@ export function BookingApp({ salon, catalogo, aberta }: { salon: Salon; catalogo
   const servicosVisiveis = emCasa ? servicosEmCasa : services;
 
   const selectedServices = services.filter((s) => selected.includes(s.id));
-  const totalPrice = selectedServices.reduce((a, s) => a + effPrice(s), 0);
+  // Antes de escolher o dia não dá para saber se o plano vale.
+  const noPlano = incluidosNoPlano(
+    step === "services" || step === "professional" ? null : clube,
+    selected, date, (anyPro ? (slot ? slotProMap[slot]?.id : null) : pro?.id) ?? null,
+  );
+  const cobrados = selectedServices.filter((s) => !noPlano.has(s.id));
+  const totalPrice = cobrados.reduce((a, s) => a + effPrice(s), 0);
   const totalDuration = selectedServices.reduce((a, s) => a + s.duration_min, 0);
   // aviso "traga seu material" não se aplica a barbearia (só salão de beleza/estética)
   const showBringOwnTools = salon.niche !== "barbearia" && selectedServices.some((s) => s.bring_own_tools);
@@ -356,8 +367,8 @@ export function BookingApp({ salon, catalogo, aberta }: { salon: Salon; catalogo
     return top ?? null;
   }, [mine]);
   // preço total varia se algum serviço é "sob consulta" (a combinar) ou "a partir de"
-  const hasOnRequest = selectedServices.some((s) => s.price_type === "on_request");
-  const hasFrom = selectedServices.some((s) => s.price_type === "from");
+  const hasOnRequest = cobrados.some((s) => s.price_type === "on_request");
+  const hasFrom = cobrados.some((s) => s.price_type === "from");
   // Taxa só entra no total quando é número, não promessa. Somar uma
   // estimativa aqui seria exatamente a surpresa que o fluxo evita.
   const taxaDomicilio = emCasa && kmConhecido != null ? homeServiceFee(kmConhecido, tarifa) : 0;
@@ -381,6 +392,8 @@ export function BookingApp({ salon, catalogo, aberta }: { salon: Salon; catalogo
   const valorSinal = Math.round(((totalPrice + taxaDomicilio) * Number(regraSinal?.percent ?? 0))) / 100;
   const totalPriceLabel = hasOnRequest
     ? "A combinar"
+    : noPlano.size > 0 && totalPrice + taxaDomicilio === 0
+    ? "Incluído no plano"
     : (hasFrom ? "A partir de " : "") + formatBRL(totalPrice + taxaDomicilio);
 
   // profissionais que fazem TODOS os serviços escolhidos.
@@ -620,14 +633,17 @@ export function BookingApp({ salon, catalogo, aberta }: { salon: Salon; catalogo
 
   const fetchMine = useCallback(async () => {
     // `p_phone` leva a chave do aparelho (nome antigo do parâmetro no banco).
-    const ph = userId ? null : deviceToken(salon.slug, false);
+    const ph = deviceToken(salon.slug, false);
     if (!userId && !ph) return;
-    const [ap, wl, cq, cr] = await Promise.all([
+    const [ap, wl, cq, cr, cl] = await Promise.all([
       supabase.rpc("public_my_appointments" as never, { p_salon: salon.id, p_phone: ph } as never),
       supabase.rpc("public_my_waitlist" as never, { p_salon: salon.id, p_phone: ph } as never),
       supabase.rpc("public_my_achievements" as never, { p_salon: salon.id, p_phone: ph } as never),
       supabase.rpc("public_my_credit" as never, { p_salon: salon.id, p_phone: ph } as never),
+      supabase.rpc("public_my_club" as never, { p_salon: salon.id, p_device: ph } as never),
     ]);
+    // Se falhar, o cartão do plano só não aparece: quem cobra é o salão.
+    if (!cl.error) setClube((cl.data as unknown as MeuClube | null) ?? null);
     setMineErr(!!(ap.error || wl.error || cr.error));
     if (!cr.error) {
       const r = cr.data as unknown as { balance: number; deposits: SinalPago[] } | null;
@@ -645,6 +661,23 @@ export function BookingApp({ salon, catalogo, aberta }: { salon: Salon; catalogo
   useEffect(() => {
     if (userId || deviceToken(salon.slug, false)) fetchMine();
   }, [userId, salon.slug, fetchMine]);
+
+  // Link de ativação do Clube: /salao#clube=codigo. O código sai da barra de
+  // endereço logo, para não ir junto se ela compartilhar a página.
+  useEffect(() => {
+    const codigo = window.location.hash.match(/^#clube=([0-9a-f]{64})$/)?.[1];
+    if (!codigo) return;
+    window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+    supabase
+      .rpc("public_club_activate" as never, { p_token: codigo, p_device: deviceToken(salon.slug, true) } as never)
+      .then(({ data, error }) => {
+        const ok = !error && (data as unknown) === true;
+        setAvisoClube(ok
+          ? { ok, texto: "Pronto! Seu plano aparece neste aparelho." }
+          : { ok, texto: error ? "Não deu para ativar agora. Verifique a internet e abra o link de novo." : "Este link venceu ou já foi usado em outro aparelho. Peça um novo ao salão." });
+        if (ok) { setTemChave(true); fetchMine(); }
+      });
+  }, [supabase, salon.slug, fetchMine]);
 
   // Lista de espera que virou vaga: para cada espera ativa, confere se o dia
   // pedido já tem horário livre (alguém desmarcou, o salão abriu mais). A
@@ -747,7 +780,7 @@ export function BookingApp({ salon, catalogo, aberta }: { salon: Salon; catalogo
     setCancelingWaitlistId(id);
     const { error } = await supabase.rpc("public_cancel_waitlist" as never, {
       p_id: id,
-      p_phone: userId ? null : deviceToken(salon.slug, false),
+      p_phone: deviceToken(salon.slug, false),
     } as never);
     setCancelingWaitlistId(null);
     if (error) {
@@ -777,12 +810,12 @@ export function BookingApp({ salon, catalogo, aberta }: { salon: Salon; catalogo
   // O destaque continua enquanto a gaveta estiver aberta (a gaveta guarda
   // quais eram novas).
   const marcarSelosVistos = useCallback(() => {
-    const ph = userId ? null : deviceToken(salon.slug, false);
+    const ph = deviceToken(salon.slug, false);
     setConquistas((c) =>
       c && { ...c, items: c.items.map((i) => ({ ...i, earned: i.earned.map((e) => ({ ...e, seen: true })) })) },
     );
     supabase.rpc("public_achievements_seen" as never, { p_salon: salon.id, p_phone: ph } as never).then(() => {});
-  }, [supabase, salon.id, salon.slug, userId]);
+  }, [supabase, salon.id, salon.slug]);
 
   // Com vaga aberta na espera, o ícone já abre direto nessa aba.
   async function abrirEspera() {
@@ -811,12 +844,15 @@ export function BookingApp({ salon, catalogo, aberta }: { salon: Salon; catalogo
       : sinalAoCancelar(a.starts_at, pago.cancel_hours) === "saldo"
         ? ` O sinal de ${formatBRL(Number(pago.amount))} vira saldo para você usar em outro dia.`
         : ` Atenção: faltam menos de ${prazoTexto(pago.cancel_hours)}, e o sinal de ${formatBRL(Number(pago.amount))} fica com o salão.`;
-    if (!window.confirm(`Cancelar este agendamento? O horário será liberado para outros clientes.${aviso}`)) return;
+    const doPlano = !!clube && a.services.some((n) => clube.items.some((i) => i.name === n))
+      && Date.now() > new Date(a.starts_at).getTime() - clube.cancel_hours * 3_600_000;
+    const avisoPlano = doPlano ? " Como está em cima da hora, conta como um uso do seu plano." : "";
+    if (!window.confirm(`Cancelar este agendamento? O horário será liberado para outros clientes.${aviso}${avisoPlano}`)) return;
     setCancelingId(a.id);
     setCancelErr(null);
     const { error } = await supabase.rpc("public_cancel_appointment" as never, {
       p_appointment: a.id,
-      p_phone: userId ? null : deviceToken(salon.slug, false),
+      p_phone: deviceToken(salon.slug, false),
     } as never);
     setCancelingId(null);
     if (error) {
@@ -1002,7 +1038,7 @@ export function BookingApp({ salon, catalogo, aberta }: { salon: Salon; catalogo
       await supabase.rpc("public_set_appointment_inspiration" as never, {
         p_appointment: data.id,
         p_gallery_ids: inspirationIds,
-        p_phone: userId ? null : token,
+        p_phone: token,
       } as never);
     }
     setStep("done");
@@ -1027,13 +1063,13 @@ export function BookingApp({ salon, catalogo, aberta }: { salon: Salon; catalogo
         if (days < ANAMNESIS_COOLDOWN_DAYS) return;
       }
     } catch { /* ignore */ }
-    const ph = userId ? null : deviceToken(salon.slug, false);
+    const ph = deviceToken(salon.slug, false);
     supabase
       .rpc("public_needs_anamnesis" as never, { p_client_id: bookedClientId, p_phone: ph } as never)
       .then(({ data }) => {
         if (data === true) setAnamnesisFlow("invite");
       });
-  }, [step, bookedClientId, supabase, salon.slug, userId]);
+  }, [step, bookedClientId, supabase, salon.slug]);
 
   function dismissAnamnesis() {
     setAnamnesisFlow(null);
@@ -1055,7 +1091,7 @@ export function BookingApp({ salon, catalogo, aberta }: { salon: Salon; catalogo
     if (!bookedClientId || !anaForm.consent_given) return;
     setSavingAnamnesis(true);
     setAnaErr(null);
-    const ph = userId ? null : deviceToken(salon.slug, false);
+    const ph = deviceToken(salon.slug, false);
     const { error } = await supabase.rpc("public_save_anamnesis" as never, {
       p_client_id: bookedClientId,
       p_consent_given: anaForm.consent_given,
@@ -1328,6 +1364,13 @@ export function BookingApp({ salon, catalogo, aberta }: { salon: Salon; catalogo
               {(userId || savedPhone) && clientName ? `Olá, ${clientName.split(" ")[0]}! ` : ""}Escolha os serviços
             </span>
           </h2>
+
+          {avisoClube && (
+            <p role="status" className={`rounded-[var(--radius)] border p-3 text-sm ${avisoClube.ok ? "border-emerald-500/40 bg-emerald-500/15" : "border-amber-500/40 bg-amber-500/15"}`}>
+              {avisoClube.texto}
+            </p>
+          )}
+          {clube && <MeuPlano clube={clube} hoje={todayLocal()} />}
 
           {/* Trabalhos do salão à vista, não atrás de um ícone: é o que a
               cliente quer ver antes de decidir. Tocar abre a foto grande, onde
@@ -1659,6 +1702,11 @@ export function BookingApp({ salon, catalogo, aberta }: { salon: Salon; catalogo
             </button>
           </div>
           <p className="text-sm text-muted-foreground first-letter:uppercase">{formatDateLong(date + "T12:00:00")}</p>
+          {clube && selected.some((id) => clube.items.some((i) => i.service_id === id)) && (
+            <p className={`rounded-[var(--radius)] px-3 py-2 text-sm font-medium ${noPlano.size > 0 ? "bg-emerald-500/15" : "bg-amber-500/15"}`}>
+              {cobrados.length === 0 ? "Incluído no seu plano" : noPlano.size > 0 ? `Parte incluída no plano. A pagar: ${totalPriceLabel}` : `Fora do seu plano neste dia: ${totalPriceLabel}`}
+            </p>
+          )}
           {loadingSlots ? (
             <div className="py-10 grid place-items-center text-muted-foreground">
               <CircleNotch className="h-6 w-6 animate-spin" />
@@ -1842,7 +1890,9 @@ export function BookingApp({ salon, catalogo, aberta }: { salon: Salon; catalogo
                       <span className="ml-1.5 rounded-full bg-primary/10 text-primary text-[10px] font-bold px-1.5 py-0.5">-{discPct(s)}%</span>
                     )}
                   </span>
-                  {discPct(s) > 0 ? (
+                  {noPlano.has(s.id) ? (
+                    <span className="font-medium">Incluído no plano</span>
+                  ) : discPct(s) > 0 ? (
                     <span>
                       <span className="text-muted-foreground line-through mr-1.5">{formatBRL(Number(s.price))}</span>
                       <span className="text-foreground">{formatBRL(effPrice(s))}</span>
@@ -2087,7 +2137,6 @@ export function BookingApp({ salon, catalogo, aberta }: { salon: Salon; catalogo
             cancelingId={cancelingId}
             cancelErr={cancelErr}
             mineErr={mineErr}
-            dicaAparelho={!userId}
             vagasEspera={vagasEspera}
             onAgendarVaga={agendarVaga}
           />
@@ -2101,7 +2150,7 @@ export function BookingApp({ salon, catalogo, aberta }: { salon: Salon; catalogo
             key="remarcar"
             appt={remarcando}
             salonId={salon.id}
-            deviceKey={userId ? null : deviceToken(salon.slug, false)}
+            deviceKey={deviceToken(salon.slug, false)}
             onClose={fecharRemarcar}
             onDone={remarcado}
           />
@@ -2324,7 +2373,6 @@ function MineDrawer({
   cancelingId,
   cancelErr,
   mineErr,
-  dicaAparelho,
   vagasEspera,
   onAgendarVaga,
   conquistas,
@@ -2349,7 +2397,6 @@ function MineDrawer({
   cancelErr: string | null;
   mineErr: boolean;
   /** cliente sem conta: explica que a lista é deste aparelho */
-  dicaAparelho: boolean;
   /** horários livres hoje no dia de cada espera (id → horários) */
   vagasEspera: Record<string, string[]>;
   onAgendarVaga: (w: WaitlistEntry) => void;
@@ -2517,12 +2564,10 @@ function MineDrawer({
             {/* Por segurança a lista é deste aparelho (não do telefone): quem
                 agendou em outro celular, ou antes dessa mudança, precisa saber
                 que o horário não sumiu. */}
-            {dicaAparelho && (
-              <p className="text-xs text-muted-foreground/80 max-w-xs mx-auto">
+            <p className="text-xs text-muted-foreground/80 max-w-xs mx-auto">
                 Aqui aparecem os horários marcados neste aparelho. Agendou em outro
                 celular? Fale com o salão para conferir.
               </p>
-            )}
           </div>
         ) : (
           <div className="space-y-3">

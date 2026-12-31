@@ -764,6 +764,9 @@ function RedeemModal({
         <p className="text-sm text-muted-foreground">
           {pkg.clients?.full_name} · <b className="text-foreground">{item.name}</b> ({item.used}/{item.total} usados)
         </p>
+        <p className="rounded-[var(--radius)] bg-secondary border border-border px-3 py-2 text-xs text-muted-foreground">
+          Se ela tem horário na agenda, finalize por lá: o uso do pacote sai sozinho. Registre aqui só o que foi feito fora da agenda.
+        </p>
         <div className="space-y-1.5">
           <Label htmlFor="uso-profissional">Profissional que atendeu (comissão)</Label>
           <Select id="uso-profissional" value={member} onValueChange={setMember}>

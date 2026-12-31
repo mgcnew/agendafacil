@@ -41,7 +41,7 @@ export type SalonInfo = {
 };
 
 const PAYMENT_LABELS: Record<string, string> = {
-  dinheiro: "Dinheiro", pix: "Pix", credito: "Crédito", debito: "Débito", cartao: "Cartão", split: "Divisão", saldo: "Saldo da cliente", sinal: "Sinal",
+  dinheiro: "Dinheiro", pix: "Pix", credito: "Crédito", debito: "Débito", cartao: "Cartão", split: "Divisão", saldo: "Saldo da cliente", sinal: "Sinal", clube: "Clube", pacote: "Pacote",
 };
 export const payLabel = (m: string) => PAYMENT_LABELS[m] ?? m;
 

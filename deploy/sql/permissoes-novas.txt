@@ -12,7 +12,6 @@ funcao agenda_revenue_by_hour(uuid,integer,integer) definer=true dono=postgres a
 funcao appointment_credit(uuid) definer=true dono=postgres anon=false authenticated=true service_role=true
 funcao appointments_deposit_to_credit() definer=true dono=postgres anon=false authenticated=false service_role=true
 funcao appointments_settle_deposit() definer=true dono=postgres anon=false authenticated=false service_role=true
-funcao charge_appointment(uuid,text,numeric,jsonb,uuid,numeric,numeric) definer=true dono=postgres anon=false authenticated=true service_role=true
 funcao client_credit(uuid) definer=true dono=postgres anon=false authenticated=true service_role=true
 funcao clients_keep_credit() definer=true dono=postgres anon=false authenticated=false service_role=true
 funcao commission_totals(uuid,timestamp with time zone,timestamp with time zone,uuid) definer=true dono=postgres anon=false authenticated=true service_role=true
@@ -37,3 +36,44 @@ politica public.client_credit_entries client_credit_select SELECT {authenticated
 tabela appointment_deposits rls=true anon= authenticated=r service_role=rawd
 tabela client_credit_entries rls=true anon= authenticated=r service_role=rawd
 funcao swap_appointments(uuid,uuid,timestamp with time zone,timestamp with time zone,boolean,boolean,boolean,boolean) definer=true dono=postgres anon=false authenticated=true service_role=true
+# 20270101_clube_e_cobertura.sql:
+funcao _client_prepaid(uuid) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao _club_cycle_reverse(uuid) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao _club_guard(uuid,text) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao _club_next(date,integer) definer=false dono=postgres anon=false authenticated=false service_role=true
+funcao _club_pay(uuid,text,date,integer) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao _club_used(uuid) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao _coverage(uuid,uuid[]) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao _coverage_apply(uuid,numeric) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao _coverage_json(uuid,uuid[]) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao _coverage_lock(uuid) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao _coverage_undo(uuid) definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao _hoje_br() definer=false dono=postgres anon=false authenticated=false service_role=true
+funcao appointment_coverage(uuid,uuid[]) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao appointments_club_usage() definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao charge_appointment(uuid,text,numeric,jsonb,uuid,numeric,numeric,numeric) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao clients_keep_club() definer=true dono=postgres anon=false authenticated=false service_role=true
+funcao club_cancel(uuid) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao club_invite(uuid) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao club_overview(uuid) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao club_renew(uuid,text,uuid) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao club_return_usage(uuid) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao club_subscribe(uuid,uuid,uuid,text) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao coverage_badges(uuid,timestamp with time zone,timestamp with time zone) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao public_club_activate(text,text) definer=true dono=postgres anon=true authenticated=true service_role=true
+funcao public_my_club(uuid,text) definer=true dono=postgres anon=true authenticated=true service_role=true
+funcao save_club_plan(uuid,uuid,jsonb) definer=true dono=postgres anon=false authenticated=true service_role=true
+funcao undo_coverage(uuid) definer=true dono=postgres anon=false authenticated=true service_role=true
+politica public.club_cycle_items club_cycle_items_select SELECT {authenticated} 6c6471d37269b0ac8278626fc468586b
+politica public.club_cycles club_cycles_select SELECT {authenticated} 6c6471d37269b0ac8278626fc468586b
+politica public.club_plan_items club_plan_items_select SELECT {authenticated} 6c6471d37269b0ac8278626fc468586b
+politica public.club_plans club_plans_select SELECT {authenticated} 6c6471d37269b0ac8278626fc468586b
+politica public.club_subscriptions club_subscriptions_select SELECT {authenticated} 6c6471d37269b0ac8278626fc468586b
+politica public.club_usages club_usages_select SELECT {authenticated} 6c6471d37269b0ac8278626fc468586b
+tabela club_cycle_items rls=true anon= authenticated=r service_role=rawd
+tabela club_cycles rls=true anon= authenticated=r service_role=rawd
+tabela club_devices rls=true anon= authenticated= service_role=rawd
+tabela club_plan_items rls=true anon= authenticated=r service_role=rawd
+tabela club_plans rls=true anon= authenticated=r service_role=rawd
+tabela club_subscriptions rls=true anon= authenticated=r service_role=rawd
+tabela club_usages rls=true anon= authenticated=r service_role=rawd

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { LinhaCobertura } from "@/lib/clube";
 
 /**
  * Cobra um atendimento (finaliza + registra no caixa, com desconto/split).
@@ -32,10 +33,13 @@ export async function chargeAppointment(
   splits?: { method: string; amount: number }[],
   rewardId?: string | null,
   uso?: { saldo: number; troco: number },
+  /** valor que a tela mostrou como pago por Clube ou pacote; o banco recusa se mudou */
+  coberto = 0,
 ): Promise<ResultadoCobranca | null> {
   const params: Record<string, unknown> = {
     p_appointment: appointmentId,
     p_discount: discount || 0,
+    p_covered: coberto,
   };
   if (rewardId) params.p_reward = rewardId;
   if (uso?.saldo) params.p_credit = uso.saldo;
@@ -84,11 +88,16 @@ export function descontoDoVale(
   v: ValeConquista,
   total: number,
   extras: { service_id: string; price: number }[] = [],
+  /** com cobertura conhecida, o serviço grátis só vale no que ainda é cobrado */
+  linhas?: LinhaCobertura[],
 ): number | null {
   let d: number | null;
   if (v.type === "percent") d = Math.round(total * Number(v.value)) / 100;
   else if (v.type === "amount") d = Number(v.value);
-  else {
+  else if (linhas) {
+    const precos = linhas.filter((l) => l.service_id === v.service_id && !l.source).map((l) => Number(l.price));
+    d = precos.length ? Math.max(...precos) : null;
+  } else {
     const noAtendimento = v.service_price != null ? Number(v.service_price) : null;
     const extra = extras.filter((e) => e.service_id === v.service_id).map((e) => e.price);
     const precos = [...(noAtendimento != null ? [noAtendimento] : []), ...extra];
@@ -102,15 +111,18 @@ export function valesParaCobranca(
   vales: ValeConquista[],
   total: number,
   extras: { service_id: string; price: number }[] = [],
+  linhas?: LinhaCobertura[],
 ) {
   return vales.map((v) => {
-    const discount = descontoDoVale(v, total, extras);
+    const discount = descontoDoVale(v, total, extras, linhas);
     return {
       id: v.id,
       title: v.title,
       label: v.label,
       discount,
-      motivo: discount == null ? `Coloque ${v.service_name ?? "o serviço"} no atendimento para usar.` : undefined,
+      motivo: discount != null ? undefined
+        : linhas?.some((l) => l.source && l.service_id === v.service_id) ? "Esse serviço já está pago pelo plano."
+        : `Coloque ${v.service_name ?? "o serviço"} no atendimento para usar.`,
     };
   });
 }

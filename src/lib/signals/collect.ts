@@ -43,7 +43,7 @@ export async function collectSignals(
   ] = await Promise.all([
     supabase
       .from("appointments")
-      .select("status, total_price")
+      .select("status, total_price, covered_amount")
       .eq("salon_id", salonId)
       .gte("starts_at", startDay)
       .lt("starts_at", endDay),
@@ -68,10 +68,10 @@ export async function collectSignals(
   ]);
 
   // ── Contexto (tom, não é aviso) ──────────────────────────────────────────
-  const appts = (todayAppts ?? []) as { status: string; total_price: number }[];
+  const appts = (todayAppts ?? []) as { status: string; total_price: number; covered_amount: number }[];
   const revenueToday = appts
     .filter((a) => a.status !== "cancelled" && a.status !== "no_show")
-    .reduce((sum, a) => sum + Number(a.total_price), 0);
+    .reduce((sum, a) => sum + Number(a.total_price) - Number(a.covered_amount ?? 0), 0);
 
   const signals: Signal[] = [];
   const salonGoogle = (salonRaw as { google_business: string | null } | null)?.google_business?.trim();

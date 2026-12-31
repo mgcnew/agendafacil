@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { coberturaDoAtendimento, type Cobertura } from "@/lib/clube";
 
 /** Sinal e saldo que a cliente tem na hora de cobrar um atendimento. */
 export type ContaCliente = {
@@ -8,6 +9,8 @@ export type ContaCliente = {
   sinal: number;
   /** false = agendamento sem ficha de cliente: não há onde guardar troco */
   temCliente: boolean;
+  /** o que o Clube ou um pacote paga */
+  cobertura?: Cobertura;
 };
 
 export type SituacaoSinal = {
@@ -37,12 +40,16 @@ export async function situacaoSinal(supabase: SupabaseClient, appointmentId: str
   return data as SituacaoSinal;
 }
 
-export async function contaDoAtendimento(supabase: SupabaseClient, appointmentId: string): Promise<ContaCliente> {
-  const s = await situacaoSinal(supabase, appointmentId);
+export async function contaDoAtendimento(supabase: SupabaseClient, appointmentId: string, extras: string[] = []): Promise<ContaCliente> {
+  const [s, cobertura] = await Promise.all([
+    situacaoSinal(supabase, appointmentId),
+    coberturaDoAtendimento(supabase, appointmentId, extras),
+  ]);
   return {
     saldo: Math.max(0, Number(s.balance)),
     sinal: s.deposit?.status === "held" ? Number(s.deposit.amount) : 0,
     temCliente: !!s.client_id,
+    cobertura,
   };
 }
 

@@ -3,7 +3,7 @@ import type { ReportData } from "./ReportsView";
 
 const PAYMENT_LABELS: Record<string, string> = {
   dinheiro: "Dinheiro", pix: "Pix", credito: "Crédito", debito: "Débito", cartao: "Cartão",
-  split: "Dividido", saldo: "Saldo da cliente", sinal: "Sinal",
+  split: "Dividido", saldo: "Saldo da cliente", sinal: "Sinal", clube: "Clube", pacote: "Pacote",
 };
 const payLabel = (m: string) => PAYMENT_LABELS[m] ?? m;
 
@@ -28,6 +28,8 @@ export function exportReportCsv(d: ReportData, label: string, fileBase: string) 
   rows.push([]);
   rows.push(["Indicador", "Valor"]);
   rows.push(["Faturamento", n2(d.faturamento)]);
+  if (d.clube) rows.push(["Clube (mensalidades)", n2(d.clube)]);
+  if (d.pacotes) rows.push(["Pacotes vendidos", n2(d.pacotes)]);
   rows.push(["Despesas", n2(d.despesas)]);
   rows.push(["Líquido", n2(d.liquido)]);
   rows.push(["Ticket médio", n2(d.ticket_medio)]);
@@ -72,6 +74,8 @@ export async function exportReportPdf(d: ReportData, label: string, fileBase: st
     head: [["Indicador", "Valor"]],
     body: [
       ["Faturamento", formatBRL(d.faturamento)],
+      ...(d.clube ? [["Clube (mensalidades)", formatBRL(d.clube)]] : []),
+      ...(d.pacotes ? [["Pacotes vendidos", formatBRL(d.pacotes)]] : []),
       ["Despesas", formatBRL(d.despesas)],
       ["Líquido", formatBRL(d.liquido)],
       ["Ticket médio", formatBRL(d.ticket_medio)],

@@ -27,6 +27,10 @@ export type DadosDoSalao = {
   commission_payments: Tables<"commission_payments">[];
   fixed_costs: Tables<"fixed_costs">[];
   salon_members: Tables<"salon_members">[];
+  club_subscriptions: Tables<"club_subscriptions">[];
+  club_cycles: Tables<"club_cycles">[];
+  club_cycle_items: Tables<"club_cycle_items">[];
+  club_usages: Tables<"club_usages">[];
   client_anamnesis: Tables<"client_anamnesis">[];
   client_allergies: Tables<"client_allergies">[];
   client_service_notes: Tables<"client_service_notes">[];
@@ -51,8 +55,9 @@ const situacao = de({
 });
 const pagamento = de({
   dinheiro: "Dinheiro", pix: "Pix", credito: "Crédito", debito: "Débito", cartao: "Cartão",
-  split: "Dividido", saldo: "Saldo da cliente", sinal: "Sinal",
+  split: "Dividido", saldo: "Saldo da cliente", sinal: "Sinal", clube: "Clube", pacote: "Pacote",
 });
+const uso = de({ service: "Atendimento", no_show: "Falta", late_cancel: "Cancelamento em cima da hora" });
 const pacote = de({ active: "Ativo", completed: "Concluído", expired: "Vencido", cancelled: "Cancelado" });
 const cargo = de({ owner: "Dono", manager: "Gerente", professional: "Profissional", receptionist: "Recepção" });
 const saldo = de({
@@ -102,6 +107,9 @@ export function montarPlanilhas(d: DadosDoSalao): Planilha[] {
   const pacotes = new Map(d.client_packages.map((p) => [p.id, p]));
   const servicosDe = agrupa(d.appointment_services, (s) => s.appointment_id);
   const itensDe = agrupa(d.client_package_items, (i) => i.client_package_id);
+  const assinaturas = new Map(d.club_subscriptions.map((s) => [s.id, s]));
+  const meses = new Map(d.club_cycles.map((c) => [c.id, c]));
+  const itensDoMes = new Map(d.club_cycle_items.map((i) => [i.id, i]));
   const saldoDe = agrupa(d.client_credit_entries, (e) => e.client_id);
 
   const nome = (id: string | null) => (id ? (clientes.get(id)?.full_name ?? "") : "");
@@ -123,11 +131,11 @@ export function montarPlanilhas(d: DadosDoSalao): Planilha[] {
     planilha(
       "agendamentos",
       ["Data", "Início", "Fim", "Cliente", "Telefone", "Profissional", "Serviços", "Situação", "Total",
-        "Pagamento", "Em domicílio", "Endereço", "Observações"],
+        "Pago por Clube ou pacote", "Pagamento", "Em domicílio", "Endereço", "Observações"],
       porData(d.appointments, (a) => a.starts_at).map((a) => [
         dia(a.starts_at), hora(a.starts_at), hora(a.ends_at), nome(a.client_id), fone(a.client_id), prof(a.member_id),
         (servicosDe.get(a.id) ?? []).map((s) => s.name).join(" + "), situacao(a.status), dinheiro(a.total_price),
-        pagamento(a.payment_method), a.service_mode === "home", a.home_address, a.notes,
+        Number(a.covered_amount) ? dinheiro(a.covered_amount) : "", pagamento(a.payment_method), a.service_mode === "home", a.home_address, a.notes,
       ]),
     ),
     planilha(
@@ -148,6 +156,28 @@ export function montarPlanilhas(d: DadosDoSalao): Planilha[] {
           dia(p.purchased_at), dia(p.expires_at), pacote(p.status),
         ];
         return itens.length ? itens.map((i) => linha(i.name, i.total, i.used)) : [linha("", "", "")];
+      }),
+    ),
+    planilha(
+      "clube-mensalidades",
+      ["Pago em", "Cliente", "Telefone", "Plano", "Valor", "Pagamento", "De", "Renova em", "Assinatura"],
+      porData(d.club_cycles, (c) => c.paid_at).map((c) => {
+        const s = assinaturas.get(c.subscription_id);
+        return [
+          dia(c.paid_at), nome(s?.client_id ?? null), fone(s?.client_id ?? null), c.plan_name, dinheiro(c.price), pagamento(c.payment_method),
+          soData(c.starts_on), soData(c.renews_on), s?.status === "cancelled" ? "Cancelada" : "Ativa",
+        ];
+      }),
+    ),
+    planilha(
+      "clube-usos",
+      ["Data", "Cliente", "Plano", "Serviço", "Motivo", "Devolvido"],
+      porData(d.club_usages, (u) => u.used_on).map((u) => {
+        const item = itensDoMes.get(u.cycle_item_id);
+        const mes = item && meses.get(item.cycle_id);
+        return [
+          soData(u.used_on), nome((mes && assinaturas.get(mes.subscription_id)?.client_id) ?? null), mes?.plan_name, item?.name, uso(u.reason), !!u.reverted_at,
+        ];
       }),
     ),
     planilha(

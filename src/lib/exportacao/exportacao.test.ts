@@ -31,7 +31,7 @@ const vazio: DadosDoSalao = {
   clients: [], appointments: [], appointment_services: [], services: [], service_categories: [], products: [],
   stock_movements: [], client_packages: [], client_package_items: [], client_credit_entries: [], cash_transactions: [],
   package_redemptions: [], commission_payments: [], fixed_costs: [], salon_members: [], client_anamnesis: [],
-  client_allergies: [], client_service_notes: [],
+  client_allergies: [], client_service_notes: [], club_subscriptions: [], club_cycles: [], club_cycle_items: [], club_usages: [],
 };
 const parte = <T,>(o: object) => o as T;
 
@@ -90,7 +90,7 @@ describe("montarPlanilhas", () => {
       appointments: [parte({ id: "a1", client_id: "c1", member_id: "m1", status: "completed", starts_at: "2027-01-11T01:30:00Z", ends_at: "2027-01-11T02:00:00Z", total_price: 80, payment_method: "pix", service_mode: "salon" })],
       appointment_services: [parte({ appointment_id: "a1", name: "Corte" }), parte({ appointment_id: "a1", name: "Escova" })],
     }, "agendamentos.csv");
-    expect(l[1]).toBe("10/01/2027;22:30;23:00;Ana;11 9;Bia;Corte + Escova;Concluído;80,00;Pix;Não;;");
+    expect(l[1]).toBe("10/01/2027;22:30;23:00;Ana;11 9;Bia;Corte + Escova;Concluído;80,00;;Pix;Não;;");
   });
 
   it("comissão vem do atendimento concluído e do uso de pacote", () => {

@@ -14,7 +14,7 @@ const CHAVE: Partial<Record<keyof DadosDoSalao, string>> = { client_anamnesis: "
 const TABELAS = [
   "clients", "appointments", "appointment_services", "services", "service_categories", "products", "stock_movements",
   "client_packages", "client_package_items", "client_credit_entries", "cash_transactions",
-  "package_redemptions", "commission_payments", "fixed_costs", "salon_members", "client_anamnesis", "client_allergies", "client_service_notes",
+  "package_redemptions", "commission_payments", "club_subscriptions", "club_cycles", "club_cycle_items", "club_usages", "fixed_costs", "salon_members", "client_anamnesis", "client_allergies", "client_service_notes",
 ] as const satisfies readonly (keyof DadosDoSalao)[];
 
 async function todas(admin: Admin, tabela: keyof DadosDoSalao, salonId: string): Promise<unknown[]> {

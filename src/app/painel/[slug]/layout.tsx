@@ -30,6 +30,7 @@ const NAV_GROUPS: NavGroupDef[] = [
     items: [
       { item: { href: "/servicos", label: "Serviços", icon: "Sparkles" }, perms: ["services.manage"] },
       { item: { href: "/pacotes", label: "Pacotes", icon: "Package" }, perms: ["packages.view"] },
+      { item: { href: "/clube", label: "Clube", icon: "Club" }, perms: ["club.view"] },
       { item: { href: "/estoque", label: "Estoque", icon: "Boxes" }, perms: ["inventory.view"] },
     ],
   },
@@ -144,6 +145,8 @@ export default async function PanelLayout({
         // Recurso desligado some do menu antes de qualquer regra de plano ou
         // permissão: não é "você não pode", é "ainda não existe".
         .filter((n) => DIVULGACAO_DISPONIVEL || n.item.href !== "/marketing")
+        // Clube: ligado salão por salão enquanto está em teste.
+        .filter((n) => membership.salons.club_enabled || n.item.href !== "/clube")
         .map((n) => n.item)
         .filter((it) => !effectivePlan || planAllowsHref(effectivePlan, it.href)),
     }))

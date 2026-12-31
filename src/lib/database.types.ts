@@ -205,6 +205,7 @@ export type Database = {
       }
       appointment_services: {
         Row: {
+          covered_by: string | null
           appointment_id: string
           campaign_id: string | null
           commission_amount: number
@@ -218,6 +219,7 @@ export type Database = {
           service_id: string | null
         }
         Insert: {
+          covered_by?: string | null
           appointment_id: string
           campaign_id?: string | null
           commission_amount?: number
@@ -231,6 +233,7 @@ export type Database = {
           service_id?: string | null
         }
         Update: {
+          covered_by?: string | null
           appointment_id?: string
           campaign_id?: string | null
           commission_amount?: number
@@ -334,6 +337,7 @@ export type Database = {
       }
       appointments: {
         Row: {
+          covered_amount: number
           client_id: string | null
           created_at: string
           created_by: string | null
@@ -358,6 +362,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          covered_amount?: number
           client_id?: string | null
           created_at?: string
           created_by?: string | null
@@ -382,6 +387,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          covered_amount?: number
           client_id?: string | null
           created_at?: string
           created_by?: string | null
@@ -971,6 +977,230 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      club_cycle_items: {
+        Row: {
+          commission: number
+          cycle_id: string
+          id: string
+          name: string
+          salon_id: string
+          service_id: string | null
+          total: number | null
+        }
+        Insert: {
+          commission?: number
+          cycle_id?: string
+          id?: string
+          name?: string
+          salon_id?: string
+          service_id?: string | null
+          total?: number | null
+        }
+        Update: {
+          commission?: number
+          cycle_id?: string
+          id?: string
+          name?: string
+          salon_id?: string
+          service_id?: string | null
+          total?: number | null
+        }
+        Relationships: []
+      }
+      club_cycles: {
+        Row: {
+          anchor_day: number
+          cancel_hours: number
+          cash_tx_id: string | null
+          created_by: string | null
+          id: string
+          min_interval_days: number
+          paid_at: string
+          payment_method: string
+          plan_name: string
+          price: number
+          renews_on: string
+          salon_id: string
+          starts_on: string
+          subscription_id: string
+          weekdays: number[]
+        }
+        Insert: {
+          anchor_day?: number
+          cancel_hours?: number
+          cash_tx_id?: string | null
+          created_by?: string | null
+          id?: string
+          min_interval_days?: number
+          paid_at?: string
+          payment_method?: string
+          plan_name?: string
+          price?: number
+          renews_on?: string
+          salon_id?: string
+          starts_on?: string
+          subscription_id?: string
+          weekdays?: number[]
+        }
+        Update: {
+          anchor_day?: number
+          cancel_hours?: number
+          cash_tx_id?: string | null
+          created_by?: string | null
+          id?: string
+          min_interval_days?: number
+          paid_at?: string
+          payment_method?: string
+          plan_name?: string
+          price?: number
+          renews_on?: string
+          salon_id?: string
+          starts_on?: string
+          subscription_id?: string
+          weekdays?: number[]
+        }
+        Relationships: []
+      }
+      club_plan_items: {
+        Row: {
+          commission: number
+          id: string
+          plan_id: string
+          salon_id: string
+          service_id: string
+          total: number | null
+        }
+        Insert: {
+          commission?: number
+          id?: string
+          plan_id?: string
+          salon_id?: string
+          service_id?: string
+          total?: number | null
+        }
+        Update: {
+          commission?: number
+          id?: string
+          plan_id?: string
+          salon_id?: string
+          service_id?: string
+          total?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "club_plan_items_plan_id_fkey"
+            columns: ["plan_id"]
+            isOneToOne: false
+            referencedRelation: "club_plans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      club_plans: {
+        Row: {
+          cancel_hours: number
+          created_at: string
+          id: string
+          is_active: boolean
+          min_interval_days: number
+          name: string
+          price: number
+          salon_id: string
+          weekdays: number[]
+        }
+        Insert: {
+          cancel_hours?: number
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          min_interval_days?: number
+          name?: string
+          price?: number
+          salon_id?: string
+          weekdays?: number[]
+        }
+        Update: {
+          cancel_hours?: number
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          min_interval_days?: number
+          name?: string
+          price?: number
+          salon_id?: string
+          weekdays?: number[]
+        }
+        Relationships: []
+      }
+      club_subscriptions: {
+        Row: {
+          cancelled_at: string | null
+          client_id: string
+          created_at: string
+          id: string
+          plan_id: string
+          salon_id: string
+          status: string
+        }
+        Insert: {
+          cancelled_at?: string | null
+          client_id?: string
+          created_at?: string
+          id?: string
+          plan_id?: string
+          salon_id?: string
+          status?: string
+        }
+        Update: {
+          cancelled_at?: string | null
+          client_id?: string
+          created_at?: string
+          id?: string
+          plan_id?: string
+          salon_id?: string
+          status?: string
+        }
+        Relationships: []
+      }
+      club_usages: {
+        Row: {
+          appointment_id: string | null
+          appointment_service_id: string | null
+          created_at: string
+          cycle_item_id: string
+          id: string
+          reason: string
+          reverted_at: string | null
+          reverted_by: string | null
+          salon_id: string
+          used_on: string
+        }
+        Insert: {
+          appointment_id?: string | null
+          appointment_service_id?: string | null
+          created_at?: string
+          cycle_item_id?: string
+          id?: string
+          reason?: string
+          reverted_at?: string | null
+          reverted_by?: string | null
+          salon_id?: string
+          used_on?: string
+        }
+        Update: {
+          appointment_id?: string | null
+          appointment_service_id?: string | null
+          created_at?: string
+          cycle_item_id?: string
+          id?: string
+          reason?: string
+          reverted_at?: string | null
+          reverted_by?: string | null
+          salon_id?: string
+          used_on?: string
+        }
+        Relationships: []
       }
       client_packages: {
         Row: {
@@ -2474,6 +2704,7 @@ export type Database = {
       }
       salons: {
         Row: {
+          club_enabled: boolean
           address: string | null
           address_visibility: string
           agenda_color_mode: string
@@ -2523,6 +2754,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          club_enabled?: boolean
           address?: string | null
           address_visibility?: string
           agenda_color_mode?: string
@@ -2572,6 +2804,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          club_enabled?: boolean
           address?: string | null
           address_visibility?: string
           agenda_color_mode?: string

@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { buscarTodos, caiu } from "@/lib/supabase/consulta";
 import type { Appt, Block, WaitlistEntry } from "./AgendaManager";
+import { avisoCobertura, seloCobertura, selosDoPeriodo } from "@/lib/clube";
 import { parse } from "./shared";
 
 /**
@@ -13,11 +14,11 @@ type Banco = SupabaseClient<Database>;
 
 /** `null` quando a conexão caiu: quem chama não pode confundir com "nenhum". */
 export async function buscarHorarios(supabase: Banco, salonId: string, ini: string, fim: string) {
-  const [resAppts, resBlocks] = await Promise.all([
+  const [resAppts, resBlocks, selos] = await Promise.all([
     buscarTodos((de, ate) =>
       supabase
         .from("appointments")
-        .select("id, starts_at, ends_at, status, total_price, member_id, client_id, notes, inspiration_gallery_ids, service_mode, travel_km, travel_fee, travel_minutes, home_address, home_quote_at, clients(full_name, phone, alert_summary, photo_url), salon_members(display_name), appointment_services(service_id), appointment_deposits(status, amount)")
+        .select("id, starts_at, ends_at, status, total_price, payment_method, member_id, client_id, notes, inspiration_gallery_ids, service_mode, travel_km, travel_fee, travel_minutes, home_address, home_quote_at, clients(full_name, phone, alert_summary, photo_url), salon_members(display_name), appointment_services(service_id), appointment_deposits(status, amount)")
         .eq("salon_id", salonId)
         .gte("starts_at", ini)
         .lte("starts_at", fim)
@@ -31,9 +32,14 @@ export async function buscarHorarios(supabase: Banco, salonId: string, ini: stri
       .eq("salon_id", salonId)
       .lte("starts_at", fim)
       .gte("ends_at", ini),
+    selosDoPeriodo(supabase, salonId, ini, fim),
   ]);
   if (caiu(resAppts) || caiu(resBlocks)) return null;
-  return { appts: (resAppts.data ?? []) as unknown as Appt[], blocks: (resBlocks.data ?? []) as Block[] };
+  const appts = ((resAppts.data ?? []) as unknown as Appt[]).map((a) => {
+    const c = selos.get(a.id);
+    return c ? { ...a, selo: seloCobertura(c), avisoPlano: avisoCobertura(c) } : a;
+  });
+  return { appts, blocks: (resBlocks.data ?? []) as Block[] };
 }
 
 /** Lista de espera de `hoje` em diante, não só do dia aberto: senão quem pediu vaga para amanhã sumia. */

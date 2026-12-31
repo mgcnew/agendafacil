@@ -6,6 +6,7 @@ import { MotionModal } from "@/components/MotionModal";
 import { Button, Card, Input, Label } from "@/components/ui";
 import { formatBRL } from "@/lib/utils";
 import { ContaCobranca } from "@/components/ContaCobranca";
+import { CoberturaCobranca } from "@/components/CoberturaCobranca";
 import { Switch } from "@/components/Switch";
 import { dividirConta, type ContaCliente } from "@/lib/conta";
 import {
@@ -15,6 +16,8 @@ import {
   CreditCard,
   DeviceMobile,
   Gift,
+  IdentificationCard,
+  Package,
   Money,
   PiggyBank,
   Ticket,
@@ -30,6 +33,8 @@ export const PAY_META: Record<string, { label: string; icon: React.ElementType }
   // Pagos antes: não são dinheiro novo no caixa (ver jaRecebidoAntes).
   saldo: { label: "Saldo da cliente", icon: PiggyBank },
   sinal: { label: "Sinal já pago", icon: Ticket },
+  clube: { label: "Clube", icon: IdentificationCard },
+  pacote: { label: "Pacote", icon: Package },
 };
 
 export const PICKER_METHODS = ["dinheiro", "pix", "debito", "credito"] as const;
@@ -47,6 +52,13 @@ export type ValeOpcao = {
   motivo?: string;
 };
 
+/** Texto do botão quando não falta receber nada. */
+export function rotuloQuitado(conta: ContaCliente | null, liquido: number): string {
+  if (liquido > 0) return "Concluir, já está pago";
+  const fontes = new Set(conta?.cobertura?.lines.map((l) => l.source).filter(Boolean));
+  return fontes.size !== 1 ? "Concluir, já está pago" : fontes.has("club") ? "Concluir pelo Clube" : "Concluir pelo pacote";
+}
+
 /**
  * Modal de cobrança/venda usado tanto pelo Caixa quanto pela Agenda ao
  * finalizar um atendimento — mesmo componente nos dois lugares pra evitar
@@ -54,15 +66,16 @@ export type ValeOpcao = {
  * idênticos onde quer que o fechamento aconteça).
  */
 export function PaymentPickerModal({
-  title, subtitle, total, confirmLabel, extra,
+  title, subtitle, total: totalCheio, confirmLabel, extra,
   allowDiscount = false, maxDiscountPercent = 0,
   allowSplit = false,
   vales = [],
-  conta = null, servicos,
+  conta = null, servicos: servicosCheio,
   onClose, onConfirm,
 }: {
   title: string;
   subtitle?: string;
+  /** valor cheio; o que Clube ou pacote pagam sai daqui pela `conta` */
   total: number;
   confirmLabel: string;
   extra?: React.ReactNode;
@@ -82,8 +95,12 @@ export function PaymentPickerModal({
     splits?: { method: string; amount: number }[],
     rewardId?: string | null,
     uso?: { saldo: number; troco: number },
+    coberto?: number,
   ) => Promise<void>;
 }) {
+  const coberto = Number(conta?.cobertura?.covered ?? 0);
+  const total = Math.max(0, totalCheio - coberto);
+  const servicos = servicosCheio == null ? undefined : Math.max(0, servicosCheio - coberto);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [discMode, setDiscMode] = useState<"percent" | "value">("percent");
@@ -111,7 +128,7 @@ export function PaymentPickerModal({
   const divisao = dividirConta({ total, servicos: servicos ?? total, desconto: descontoTotal, conta, usarSaldo });
   // O que ainda entra agora: é sobre isto que valem troco e divisão.
   const falta = divisao.falta;
-  const quitado = falta <= 0 && (divisao.sinal > 0 || divisao.saldo > 0);
+  const quitado = falta <= 0 && (divisao.sinal > 0 || divisao.saldo > 0 || coberto > 0);
   const receivedNum = parseFloat(received.replace(",", ".")) || 0;
   const troco = Math.round((receivedNum - falta) * 100) / 100;
   const podeGuardarTroco = !!conta?.temCliente && divisao.faltaServicos > 0 && troco > 0;
@@ -140,7 +157,7 @@ export function PaymentPickerModal({
       await onConfirm(m, discount, undefined, vale?.id ?? null, {
         saldo: divisao.saldo,
         troco: m === "dinheiro" ? trocoGuardado : 0,
-      });
+      }, coberto);
     } catch (e) {
       setErr(mensagemRpc(e, "Não foi possível concluir. Tente novamente."));
       setBusy(null);
@@ -155,7 +172,7 @@ export function PaymentPickerModal({
     setBusy("split");
     setErr(null);
     try {
-      await onConfirm("split", discount, parsed, vale?.id ?? null, { saldo: divisao.saldo, troco: 0 });
+      await onConfirm("split", discount, parsed, vale?.id ?? null, { saldo: divisao.saldo, troco: 0 }, coberto);
     } catch (e) {
       setErr(mensagemRpc(e, "Não foi possível concluir. Tente novamente."));
       setBusy(null);
@@ -176,8 +193,9 @@ export function PaymentPickerModal({
         </div>
         {subtitle && <p className="text-sm text-muted-foreground truncate">{subtitle}</p>}
         {extra}
+        <CoberturaCobranca cobertura={conta?.cobertura} />
 
-        {showDiscount && (
+        {showDiscount && total > 0 && (
           <div className="mt-4 space-y-1.5">
             <div className="flex items-center justify-between">
               <Label>Desconto</Label>
@@ -208,7 +226,7 @@ export function PaymentPickerModal({
           </div>
         )}
 
-        {vales.length > 0 && (
+        {vales.length > 0 && total > 0 && (
           <div className="mt-4 space-y-2">
             <p className="text-sm font-medium flex items-center gap-1.5">
               <Gift className="h-4 w-4 text-amber-500" aria-hidden /> Recompensa da cliente
@@ -268,7 +286,7 @@ export function PaymentPickerModal({
             disabled={busy !== null}
             className="w-full mt-4"
           >
-            {busy ? <CircleNotch className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Concluir, já está pago
+            {busy ? <CircleNotch className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} {rotuloQuitado(conta, net)}
           </Button>
         ) : /* ── modo split ── */
         splitMode ? (

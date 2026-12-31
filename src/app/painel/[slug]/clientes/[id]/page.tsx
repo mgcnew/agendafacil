@@ -27,7 +27,7 @@ export default async function ClientDetailPage({
   );
   if (!client) notFound();
 
-  const [{ data: anamnesis }, { data: history }, { data: allAppts }, { data: overviewRows }, { data: reactRaw }, { data: conquistasRaw }, { data: saldoRaw }] =
+  const [{ data: anamnesis }, { data: history }, { data: allAppts }, { data: overviewRows }, { data: reactRaw }, { data: conquistasRaw }, { data: saldoRaw }, { data: pacotes }, { data: mensalidades }] =
     await carregar([
       supabase.from("client_anamnesis").select("*").eq("client_id", id).maybeSingle(),
       supabase
@@ -39,7 +39,7 @@ export default async function ClientDetailPage({
       // Todos os agendamentos (qualquer status) — alimenta resumo de valor, faltas/cancelamentos e profissional favorito.
       supabase
         .from("appointments")
-        .select("total_price, starts_at, status, salon_members(display_name)")
+        .select("total_price, covered_amount, starts_at, status, salon_members(display_name)")
         .eq("client_id", id)
         .eq("salon_id", membership.salon_id),
       // Pra calcular se esse cliente é VIP (top 20% de gasto do salão) — guard de amostra mínima embutido.
@@ -51,12 +51,16 @@ export default async function ClientDetailPage({
       // Selos e troféus (mesmo cálculo que a cliente vê no link).
       supabase.rpc("client_achievements_panel" as never, { p_client: id } as never),
       supabase.rpc("client_credit" as never, { p_client: id } as never),
+      // Pago antes, no pacote ou no Clube: sem isto, o gasto da cliente sairia menor.
+      supabase.from("client_packages").select("price").eq("client_id", id).neq("status", "cancelled"),
+      supabase.from("club_cycles").select("price, club_subscriptions!inner(client_id)").eq("club_subscriptions.client_id", id),
     ]);
 
   const all = allAppts ?? [];
   const completed = all.filter((a) => a.status === "completed");
   const visits = completed.length;
-  const totalSpent = completed.reduce((s, r) => s + Number(r.total_price ?? 0), 0);
+  const totalSpent = completed.reduce((s, r) => s + Number(r.total_price ?? 0) - Number(r.covered_amount ?? 0), 0)
+    + [...(pacotes ?? []), ...(mensalidades ?? [])].reduce((s, r) => s + Number(r.price), 0);
   const lastVisit = completed.reduce<string | null>(
     (acc, r) => (!acc || r.starts_at > acc ? r.starts_at : acc),
     null,

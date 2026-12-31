@@ -13,6 +13,8 @@ import type { Enums } from "@/lib/database.types";
 import { HEALTH_CONDITIONS } from "@/lib/anamnesis";
 import { PaymentPickerModal } from "@/components/PaymentPickerModal";
 import { useConta } from "@/components/useConta";
+import { CoberturaCobranca } from "@/components/CoberturaCobranca";
+import { mensagemRpc } from "@/lib/erroSupabase";
 import { SinalCard } from "./SinalCard";
 import {
   chargeAppointment as chargeAppointmentRpc,
@@ -85,6 +87,11 @@ export type Appt    = {
   home_quote_at?: string | null;
   appointment_deposits?: { status: string; amount: number }[] | null;
   color?: string;
+  payment_method?: string | null;
+  /** "Clube 2/4" ou "Pacote 1/5", enquanto o horário está aberto */
+  selo?: string | null;
+  /** por que o Clube não paga (atrasado, dia fora do plano…) */
+  avisoPlano?: string | null;
 };
 type ApptService = { id: string; name: string; price: number; duration_min: number };
 /** Amostra mínima de atendimentos concluídos naquele horário p/ confiar na média (evita estimativa enganosa). */
@@ -338,6 +345,8 @@ function BlockCard({ b, canManage, onDelete }: {
   );
 }
 
+const seloAberto = (a: Appt) => (a.status === "pending" || a.status === "confirmed" || a.status === "in_progress" ? a.selo ?? null : null);
+
 /** "Sinal pago" / "Sem sinal", só enquanto o horário ainda vai acontecer. */
 function seloSinal(a: Appt, pedeSinal: boolean): "Sinal pago" | "Sem sinal" | null {
   if (a.status !== "pending" && a.status !== "confirmed") return null;
@@ -365,7 +374,9 @@ function ApptCard({ a, color, compact = false, narrow = false, pedeSinal = false
   // uma viagem que a cliente talvez recuse — o mesmo problema que o orçamento
   // veio resolver, só que na varredura do dia.
   const aguardandoResposta = emCasa && a.status === "pending" && a.home_quote_at != null;
-  const selo = seloSinal(a, pedeSinal);
+  // Coberto pelo Clube ou pacote não precisa de sinal: um selo só, o que informa.
+  const plano = seloAberto(a);
+  const selo = plano ? null : seloSinal(a, pedeSinal);
   const timeLabel = narrow || compact
     ? fmtHM(a.starts_at)
     : `${fmtHM(a.starts_at)}${a.ends_at ? ` – ${fmtHM(a.ends_at)}` : ""}`;
@@ -395,6 +406,7 @@ function ApptCard({ a, color, compact = false, narrow = false, pedeSinal = false
           ? " — aguardando a cliente responder ao valor"
           : "") +
         (selo ? ` — ${selo.toLowerCase()}` : "") +
+        (plano ? ` — ${plano}` : "") +
         (a.clients?.alert_summary ? ` — atenção: ${a.clients.alert_summary}` : "")
       }
       title={
@@ -474,6 +486,9 @@ function ApptCard({ a, color, compact = false, narrow = false, pedeSinal = false
               <span className="h-1.5 w-1.5 rounded-full shrink-0" style={{ background: st.dot }} />
               {st.label}
             </span>
+            {plano && (
+              <span className="rounded-full bg-emerald-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">{plano}</span>
+            )}
             {selo && (
               <span className={cn(
                 "rounded-full px-1.5 py-0.5 text-[10px] font-semibold",
@@ -486,6 +501,34 @@ function ApptCard({ a, color, compact = false, narrow = false, pedeSinal = false
         )}
       </div>
     </button>
+  );
+}
+
+/** Conclusão de R$ 0 não passa pelo caixa, então não há o que estornar lá. */
+function DesfazerCobertura({ appt, pode, onFeito }: { appt: Appt; pode: boolean; onFeito: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const nome = appt.payment_method === "clube" ? "Clube" : "pacote";
+  async function desfazer() {
+    if (!confirm(`Desfazer? O uso volta para o ${nome} e o atendimento fica sem cobrança.`)) return;
+    setBusy(true); setErr(null);
+    const { error } = await createClient().rpc("undo_coverage" as never, { p_appointment: appt.id } as never);
+    setBusy(false);
+    if (error) { setErr(mensagemRpc(error, "Não foi possível desfazer. Tente novamente.")); return; }
+    onFeito();
+  }
+  return (
+    <div className="rounded-[var(--radius)] bg-secondary border border-border px-3 py-2.5 text-sm">
+      <div className="flex items-center justify-between gap-3">
+        <span>Concluído pelo {nome}</span>
+        {pode && (
+          <button type="button" onClick={desfazer} disabled={busy} className="rounded text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
+            {busy ? "Desfazendo…" : "Desfazer"}
+          </button>
+        )}
+      </div>
+      {err && <p role="alert" className="mt-1 text-xs text-red-600">{err}</p>}
+    </div>
   );
 }
 
@@ -702,6 +745,16 @@ function ApptDetailModal({
               </div>
             )}
           </div>
+
+          {!isFinished && (appt.selo || appt.avisoPlano) && (
+            <div className="space-y-2 text-sm">
+              {appt.selo && <p className="rounded-[var(--radius)] bg-emerald-500/12 px-3 py-2 text-emerald-700"><b>{appt.selo}</b>: já pago, não cobrar de novo.</p>}
+              {appt.avisoPlano && <p className="rounded-[var(--radius)] bg-amber-500/12 px-3 py-2 text-amber-700">{appt.avisoPlano}</p>}
+            </div>
+          )}
+          {appt.status === "completed" && (appt.payment_method === "clube" || appt.payment_method === "pacote") && (
+            <DesfazerCobertura appt={appt} pode={podeReceber} onFeito={() => { onClose(); onSinalMudou(); }} />
+          )}
 
           {/* ── Sinal ───────────────────────────────────────── */}
           <SinalCard
@@ -1113,7 +1166,8 @@ function AgendaList({ date, appts, blocks, pros, activePros, canManageSchedule, 
               const a = row.appt;
               const color = a.color ?? getColor(pros, a.member_id);
               const st = STATUS_META[a.status];
-              const selo = seloSinal(a, pedeSinal);
+              const plano = seloAberto(a);
+              const selo = plano ? null : seloSinal(a, pedeSinal);
               return (
                 <li key={a.id}>
                   <button
@@ -1137,6 +1191,7 @@ function AgendaList({ date, appts, blocks, pros, activePros, canManageSchedule, 
                       </p>
                       <p className="text-xs text-muted-foreground truncate">
                         {a.salon_members?.display_name ?? "—"}
+                        {plano && <span className="font-medium text-emerald-700">{" · "}{plano}</span>}
                         {selo && (
                           <span className={selo === "Sinal pago" ? "font-medium text-emerald-700" : "font-medium text-amber-700"}>
                             {" · "}{selo}
@@ -2469,7 +2524,7 @@ function FinalizeModal({
   const [payModalOpen, setPayModalOpen] = useState(false);
   // Vales de conquista da cliente (recompensas).
   const [vales, setVales] = useState<ValeConquista[]>([]);
-  const { conta, contaFalhou, recarregarConta } = useConta(supabase, appt.id);
+  const { conta, contaFalhou, recarregarConta } = useConta(supabase, appt.id, extra.flatMap((i) => Array<string>(i.qty).fill(i.service.id)));
 
   useEffect(() => {
     let vivo = true;
@@ -2487,6 +2542,7 @@ function FinalizeModal({
 
   const extraTotal = extra.reduce((s, i) => s + Number(i.service.price) * i.qty, 0);
   const total = Number(appt.total_price) + extraTotal;
+  const coberto = Number(conta?.cobertura?.covered ?? 0);
 
   function addExtra(s: Service) {
     setExtra(prev => {
@@ -2505,6 +2561,7 @@ function FinalizeModal({
     splits?: { method: string; amount: number }[],
     rewardId?: string | null,
     uso?: { saldo: number; troco: number },
+    pagoPeloPlano?: number,
   ) {
     for (const item of extra) {
       for (let i = 0; i < item.qty; i++) {
@@ -2513,7 +2570,7 @@ function FinalizeModal({
     }
     let data: ResultadoCobranca | null;
     try {
-      data = await chargeAppointmentRpc(supabase, appt.id, pay, discount, splits, rewardId, uso);
+      data = await chargeAppointmentRpc(supabase, appt.id, pay, discount, splits, rewardId, uso, pagoPeloPlano);
     } catch (e) {
       const msg = (e as { message?: string })?.message ?? "";
       if (msg.includes("already_finalized")) {
@@ -2658,14 +2715,15 @@ function FinalizeModal({
               )}
             </div>
 
+            <CoberturaCobranca cobertura={conta?.cobertura} />
             <div className="flex items-center justify-between rounded-[var(--radius)] bg-secondary border border-border px-4 py-3 mt-3">
               <span className="text-sm text-muted-foreground">Total</span>
-              <span className="font-display text-xl font-bold text-primary">{formatBRL(total)}</span>
+              <span className="font-display text-xl font-bold text-primary">{formatBRL(Math.max(0, total - coberto))}</span>
             </div>
 
             {contaFalhou && (
               <p role="alert" className="text-sm text-red-600 mt-3">
-                Não deu para conferir se ela já pagou sinal. Verifique a internet antes de cobrar.
+                Não deu para conferir o que ela já pagou. Verifique a internet antes de cobrar.
               </p>
             )}
             <div className="flex gap-2 mt-5">
@@ -2700,8 +2758,9 @@ function FinalizeModal({
             conta={conta}
             vales={valesParaCobranca(
               vales,
-              total,
+              Math.max(0, total - coberto),
               extra.map((i) => ({ service_id: i.service.id, price: Number(i.service.price) })),
+              conta?.cobertura?.lines,
             )}
             onClose={() => setPayModalOpen(false)}
             onConfirm={confirmPayment}
